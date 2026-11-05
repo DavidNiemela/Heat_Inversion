@@ -16,6 +16,7 @@
 
 using LinearAlgebra, Printf, Serialization
 include("forward2d.jl")   # model, heaters, svals, forward_data
+include("rom.jl")         # build_rom, rom_data
 
 # ---- 1. Full model and data ----------------------------------------------------
 m = targets_model(4, 1; method = :projection, basis = :lgl, walls = :robin)   # the FOM of fom_inversion.jl
@@ -27,43 +28,16 @@ d = deserialize(truth_file).F                     # d[ℓ]: 4×4 noise-free data
 θ_nominal = log.([4.0, 0.6, 2.5])                 # manufacturing values: training centre and start
 c(θ) = exp.(θ) .- 1
 
-# ---- 2. Offline: snapshots → basis U → small matrices --------------------------
+# ---- 2. Offline: snapshots → basis U → small matrices (build_rom in rom.jl) ------
 # Training points: the nominal θ and a step of ±0.3 in each θᵢ separately (7 points).
 θ_train = [θ_nominal]
 for i in 1:3, δ in (-0.3, 0.3)
     push!(θ_train, θ_nominal .+ δ .* (1:3 .== i))
 end
+R = build_rom(m, L, θ_train)                      # one FOM solve per training point and frequency
 
-# Snapshots X = (A(c*) + s W)⁻¹ L at every training point and frequency (one FOM
-# solve each), split into real and imaginary parts so that U is real. W⁻¹L goes in
-# too: it is the slide's condition B = U Br (the loads lie in the span of U).
-X = [m.W \ L]
-for θ in θ_train, sol in forward_data(L, m.W, m.op(c(θ)))
-    push!(X, real(sol.U), imag(sol.U))
-end
-
-# W-orthonormal basis, Uᵀ W U = I, so that Uᵀ (A + sW) U = H + sI as on the slide:
-# orthonormalise W^½ X by a QR
-sqW = sqrt(m.W)                                   # W is diagonal
-Z = sqW * reduce(hcat, X)
-Z = Z[:, norm.(eachcol(Z)) .> 0]                  # drop the zero imaginary parts (real s)
-Z ./= transpose(norm.(eachcol(Z)))                # unit columns: every snapshot counts equally
-QR = qr(Z)
-U = sqW \ Matrix(QR.Q)                    # N × n
-
-# compute the small matrices Hᵢ = Uᵀ Aᵢ U and the reduced loads Br = Uᵀ L.
-H0 = U' * m.A0 * U                                # Hᵢ = Uᵀ Aᵢ U, all n × n
-Hi = [U' * Ai * U for Ai in m.Ai]
-Br = U' * L                                       # reduced loads, n × 4
-
-# ---- 3. Online: ROM data and Jacobian (cost independent of N) -------------------
-# Y = (H(c) + sI)⁻¹ Br,  F₁ = Brᵀ Y,  ∂F₁/∂cᵢ = -Yᵀ Hᵢ Y
-# (H is symmetric, so the adjoint states are the forward states Y, as in the FOM).
-function rom(θ, s)
-    H = H0 + sum(c(θ)[i] * Hi[i] for i in 1:3)
-    Y = (H + s * I) \ Br
-    return transpose(Br) * Y, [-transpose(Y) * Hi[i] * Y for i in 1:3]
-end
+# ---- 3. Online: ROM data and Jacobian (rom_data in rom.jl), cost independent of N -
+rom(θ, s) = rom_data(R, θ, s)                     # F₁(s; c(θ)) and [∂F₁/∂cᵢ]
 
 # ---- 4. Residuals r(θ) and Jacobian J = dr/dθ -----------------------------------
 # One residual per frequency ℓ and upper-triangle entry j ≤ l (F is symmetric),
@@ -98,7 +72,7 @@ function gauss_newton(θ; maxit = 20)
 end
 
 @printf("ROM: n = %d basis vectors from %d FOM solves (FOM: N = %d unknowns)\n",
-        size(U, 2), length(θ_train) * length(svals), size(U, 1))
+        size(R.U, 2), length(θ_train) * length(svals), size(R.U, 1))
 println("Gauss–Newton with the ROM, from the nominal values:")
 θ = gauss_newton(copy(θ_nominal))
 
