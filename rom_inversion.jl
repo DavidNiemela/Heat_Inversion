@@ -43,14 +43,15 @@ for θ in θ_train, sol in forward_data(L, m.W, m.op(c(θ)))
 end
 
 # W-orthonormal basis, Uᵀ W U = I, so that Uᵀ (A + sW) U = H + sI as on the slide:
-# orthonormalise W^½ X by an SVD and drop the nearly repeated directions.
+# orthonormalise W^½ X by a QR
 sqW = sqrt(m.W)                                   # W is diagonal
 Z = sqW * reduce(hcat, X)
 Z = Z[:, norm.(eachcol(Z)) .> 0]                  # drop the zero imaginary parts (real s)
 Z ./= transpose(norm.(eachcol(Z)))                # unit columns: every snapshot counts equally
-S = svd(Z)
-U = sqW \ S.U[:, S.S .> 1e-10 * S.S[1]]           # N × n
+QR = qr(Z)
+U = sqW \ Matrix(QR.Q)                    # N × n
 
+# compute the small matrices Hᵢ = Uᵀ Aᵢ U and the reduced loads Br = Uᵀ L.
 H0 = U' * m.A0 * U                                # Hᵢ = Uᵀ Aᵢ U, all n × n
 Hi = [U' * Ai * U for Ai in m.Ai]
 Br = U' * L                                       # reduced loads, n × 4
