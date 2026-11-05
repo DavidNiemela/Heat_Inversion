@@ -1,5 +1,5 @@
 # =============================================================================
-#  2D forward model pieces shared by sbp_vs_fv_2d.jl and width_identifiability.jl:
+#  2D forward model pieces:
 #  the heaters and frequencies, the SBP multiblock operator (interface and wall
 #  conditions by SATs or by projection) and the solves of
 #      (𝒜 + s W) u_l = W b_l,    F_jl(s) = b_jᵀ W u_l
@@ -9,9 +9,9 @@
 
 include("sbp_operators.jl")           # sbp_block, sbp_varcoef_block
 
-const k0 = 1.0
-const heaters = [(x, 0.9) for x in (0.2, 0.4, 0.6, 0.8)]
-const w_heater = 0.04
+const k0 = 1.0                                    #The background conductivity
+const heaters = [(x, 0.9) for x in (0.2, 0.4, 0.6, 0.8)]    # Heater locations (x, y)
+const w_heater = 0.04                           # Width of the Gaussian heater blobs
 const svals = [0.1im, 1.0im, 10.0im, 100.0im, 10.0]     # lock-in s = iω, and one real s
 const κ = 2.0                                     # safety factor on the minimal penalties
 const h_c = 1.0                                   # heat-transfer coefficient of Robin walls
@@ -22,9 +22,10 @@ const h_c = 1.0                                   # heat-transfer coefficient of
 # through -k ∂u/∂n = h_c u - q_l, with load ∫ q_l v ds; the sensor reads the same
 # q_l-weighted average of the surface temperature. Either way F_jl = L_jᵀ u_l with
 # L the load vectors, so F stays symmetric.
-heater(x, y, (xl, yl)) = exp(-((x - xl)^2 + (y - yl)^2) / (2w_heater^2))
-surface_heater(x, xl) = exp(-(x - xl)^2 / (2w_heater^2))
-interior_loads(x, y, W) = W * reduce(hcat, [heater.(x, y, Ref(hl)) for hl in heaters])
+
+heater(x, y, (xl, yl)) = exp(-((x - xl)^2 + (y - yl)^2) / (2w_heater^2)) # Heater located inside the domain
+surface_heater(x, xl) = exp(-(x - xl)^2 / (2w_heater^2))                 # Heater located on the top surface
+interior_loads(x, y, W) = W * reduce(hcat, [heater.(x, y, Ref(hl)) for hl in heaters])  # Load vectors for interior heaters
 function surface_loads(m)
     haskey(m.wall, :ymax) || error("surface heaters need Robin walls")
     return reduce(hcat, [m.wall[:ymax] .* surface_heater.(m.x, hl[1]) for hl in heaters])
@@ -50,11 +51,15 @@ assembles 𝒜(c). Also `h`, the block pieces `G`, `Z`, `blocks` and the wall
 quadrature weights `wall` of multiblock.
 """
 function targets_model(acc, r; method = :sat, basis = :fd, walls = :dirichlet)
+    # Construct the multiblock operator
     units(cuts) = [round(Int, (cuts[i + 1] - cuts[i]) / 0.05) for i in 1:(length(cuts) - 1)]
     m = multiblock(acc, xcuts, ycuts, units(xcuts) .* r, units(ycuts) .* r; method, basis, walls)
+
+    #Construct the operator A_0 and A_i
     A0 = k0 * sum(m.G) + m.R
     Ai = [k0 * m.G[i, j] for (i, j) in target_blocks]
     op(c) = A0 + sum(c[t] * Ai[t] for t in eachindex(Ai))
+
     return (; m.x, m.y, m.W, A0, Ai, op, h = basis == :fd ? 0.05 / r : 0.05 / (acc * r), G = vec(m.G),
             m.Z, m.blocks, m.wall)
 end
