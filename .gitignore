@@ -26,3 +26,7 @@ Manifest.toml
 *.pdf
 *.png
 *.jls
+*.log
+*.fdb_latexmk
+*.aux
+*.fls
