@@ -6,8 +6,8 @@
 #  the samples and a plot of four of them.
 #
 #  Run from this folder (a new random set every run, or a fixed one with --seed):
-#      julia --project=../Project inclusions.jl
-#      julia --project=../Project inclusions.jl --seed 1234
+#      julia --project=. inclusions.jl
+#      julia --project=. inclusions.jl --seed 1234
 #  Saves inclusions.png. Including this file defines the functions without plotting.
 # =============================================================================
 #

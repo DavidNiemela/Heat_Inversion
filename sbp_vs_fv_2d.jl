@@ -3,10 +3,10 @@
 #  volumes with arithmetic face averages. The 2D version of sbp_vs_fv_1d.jl.
 #
 #  Run from this folder, for one of three variants:
-#      julia -t auto --project=../Project sbp_vs_fv_2d.jl            # sharp targets, SBP multiblock
-#      julia -t auto --project=../Project sbp_vs_fv_2d.jl --single   # sharp targets, SBP single block
-#      julia -t auto --project=../Project sbp_vs_fv_2d.jl --projection   # sharp, multiblock by projection
-#      julia -t auto --project=../Project sbp_vs_fv_2d.jl --smooth   # smooth targets, SBP single block
+#      julia -t auto --project=. sbp_vs_fv_2d.jl            # sharp targets, SBP multiblock
+#      julia -t auto --project=. sbp_vs_fv_2d.jl --single   # sharp targets, SBP single block
+#      julia -t auto --project=. sbp_vs_fv_2d.jl --projection   # sharp, multiblock by projection
+#      julia -t auto --project=. sbp_vs_fv_2d.jl --smooth   # smooth targets, SBP single block
 #  For the multiblock layout, --lgl uses Legendre–Gauss–Lobatto spectral elements
 #  (degree 2, 4 and 8) instead of the finite-difference SBP operators (order 2, 4
 #  and 6), and combines with --projection.

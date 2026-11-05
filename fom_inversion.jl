@@ -4,8 +4,8 @@
 #  the weighted least-squares misfit.
 #
 #  Run from this folder:
-#      julia -t auto --project=../Project fom_inversion.jl               # report and plot
-#      julia -t auto --project=../Project fom_inversion.jl --recompute   # recompute first
+#      julia -t auto --project=. fom_inversion.jl               # report and plot
+#      julia -t auto --project=. fom_inversion.jl --recompute   # recompute first
 #  The truth data are saved in results/truth_sharp_robin_top.jls (about a minute,
 #  once) and the inversions in results/fom_inversion.jls.
 # =============================================================================

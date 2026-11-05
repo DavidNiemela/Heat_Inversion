@@ -3,7 +3,7 @@
 #  aligned with the target, against finite volumes with arithmetic face averages.
 #
 #  Run from this folder:
-#      julia --project=../Project sbp_vs_fv_1d.jl
+#      julia --project=. sbp_vs_fv_1d.jl
 # =============================================================================
 #
 #  Problem (the 1D version of the slides' forward model, in the frequency domain):
