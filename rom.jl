@@ -12,13 +12,17 @@
 using LinearAlgebra
 
 """
-    build_rom(m, L, θ_train)
+    build_rom(m, L, θ_train; tol = 0.0)
 
 Offline: snapshots X = (A(c*) + s W)⁻¹ L at every training point θ* in `θ_train` and
 every frequency in `svals` (one FOM solve each), a W-orthonormal basis U of them and
 the small matrices. Returns `(; U, H0, Hi, Br)`.
+
+`tol` loosens the ROM: with `tol = 0` every snapshot is kept; with `tol > 0` only as
+many as needed to represent every snapshot to relative accuracy `tol` (in the W-norm),
+so a larger `tol` gives a smaller basis and a less accurate ROM.
 """
-function build_rom(m, L, θ_train)
+function build_rom(m, L, θ_train; tol = 0.0)
     # Snapshots, split into real and imaginary parts so that U is real. W⁻¹L goes in
     # too: it is the slide's condition B = U Br (the loads lie in the span of U).
     X = [m.W \ L]
@@ -32,7 +36,21 @@ function build_rom(m, L, θ_train)
     Z = sqW * reduce(hcat, X)
     Z = Z[:, norm.(eachcol(Z)) .> 0]              # drop the zero imaginary parts (real s)
     Z ./= transpose(norm.(eachcol(Z)))            # unit columns: every snapshot counts equally
-    U = sqW \ Matrix(qr(Z).Q)                     # N × n
+    if tol == 0
+        Q = Matrix(qr(Z).Q)                       # all snapshots
+    else
+        # The loads (the first nL columns) always stay, so that B = U Br still holds. The
+        # other snapshots are ranked by a pivoted QR of what the loads do not explain: it
+        # picks the snapshot worst represented so far, |Rₖₖ| is its unexplained part, and
+        # we stop when that is ≤ tol, i.e. when every snapshot is represented to accuracy tol.
+        nL = size(L, 2)
+        QL = Matrix(qr(Z[:, 1:nL]).Q)
+        S = Z[:, nL+1:end] - QL * (QL' * Z[:, nL+1:end])
+        P = qr(S, ColumnNorm())
+        k = count(abs.(diag(P.R)) .> tol)
+        Q = Matrix(qr([Z[:, 1:nL] Z[:, nL .+ P.p[1:k]]]).Q)   # loads + the k chosen snapshots
+    end
+    U = sqW \ Q                                   # N × n
 
     # the small matrices Hᵢ = Uᵀ Aᵢ U (all n × n) and the reduced loads Br = Uᵀ L (n × 4)
     return (; U, H0 = U' * m.A0 * U, Hi = [U' * Ai * U for Ai in m.Ai], Br = U' * L)

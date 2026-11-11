@@ -20,6 +20,7 @@
 # =============================================================================
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
+using Dates: now
 include("forward2d.jl")   # model, heaters, svals, forward_data
 include("rom.jl")         # build_rom, rom_data
 
@@ -27,13 +28,14 @@ const MAKE_PLOTS = true   # set to false to skip loading Plots
 MAKE_PLOTS && using Plots
 
 # ---- 1. Setup: full model, ROM, noise-free truth data ----------------------------
-m = targets_model(4, 1; method = :projection, basis = :lgl, walls = :robin)   # the FOM of fom_inversion.jl
+const FOM = (acc = 4, r = 1, method = :projection, basis = :lgl, walls = :robin)   # the FOM of fom_inversion.jl
+m = targets_model(FOM.acc, FOM.r; method = FOM.method, basis = FOM.basis, walls = FOM.walls)
 L = surface_loads(m)                              # heater loads, N × 4 (one column per heater)
 truth_file = joinpath(@__DIR__, "results", "truth_sharp_robin_top.jls")
 isfile(truth_file) || error("run fom_inversion.jl first, it writes the truth data to $truth_file")
 d_true = deserialize(truth_file).F                # d_true[ℓ]: 4×4 noise-free data at s = svals[ℓ]
 θ_true    = log.(1 .+ c_true)                     # parameters θᵢ = log(kᵢ/k0), so cᵢ = e^θᵢ - 1
-θ_nominal = log.([4.0, 0.6, 2.5])                 # manufacturing values
+θ_nominal = log.([4.8, 0.55, 2.85])                 # manufacturing values
 c(θ) = exp.(θ) .- 1
 entries = [(j, l) for l in 1:4 for j in 1:l]      # upper triangle j ≤ l (F is symmetric)
 
@@ -42,15 +44,16 @@ entries = [(j, l) for l in 1:4 for j in 1:l]      # upper triangle j ≤ l (F is
 for i in 1:3, δ in (-0.3, 0.3)
     push!(θ_train, θ_nominal .+ δ .* (1:3 .== i))
 end
-ROM = build_rom(m, L, θ_train)
+const ROM_TOL = 3e-2     # 0: all snapshots (exact ROM); 1e-2 to 3e-2: loose, ROM error ≈ noise
+ROM = build_rom(m, L, θ_train; tol = ROM_TOL)
 
 # settings of the stochastic part
 const ε       = 1e-3                              # noise level relative to max|F(s_ℓ)| (also try 1e-2)
-const SEED    = 1525234624                                 # fixed seed: the same noise and chains every run
+const SEED    = 512                              # fixed seed: the same noise and chains every run
 const μ       = θ_nominal                         # prior mean of θ: the manufacturing values
 const σ_prior = fill(0.3, 3)                      # prior sd of θ (about 30 % in k)
-const N_ROM   = 20000                            # chain lengths: ROM ≈ 5 ms per step,
-const N_FOM   = 200                            #                FOM ≈ 0.14 s per step
+const N_ROM   = 20000                              # chain lengths: ROM ≈ 5 ms per step,
+const N_FOM   = 1000                            #                FOM ≈ 0.14 s per step
 
 # ---- 2. Noisy data ----------------------------------------------------------------
 # d_ℓ = d_true,ℓ + e_ℓ with complex Gaussian noise, one level per frequency:
@@ -99,20 +102,20 @@ function logpost(θ, Fmodel, d, σ)
 end
 
 
-function gauss_newton(ROM, θ, σ, σ_prior; maxit = 20)
+function gauss_newton(ROM, θ, d, σ, σ_prior; maxit = 20)
     for it in 0:maxit
-        r, J = residual(ROM, θ, σ, σ_prior)
+        r, J = residual(ROM, θ, d, σ, σ_prior)
         @printf("  step %2d   misfit %.3e   k/k0 = %s\n", it, sum(abs2, r),
                 join([@sprintf("%.4f", k) for k in exp.(θ)], "  "))
         Δθ = -(J \ r)                             # least-squares solve of J Δθ = -r
         θ = θ + Δθ
         norm(Δθ) < 1e-10 && return θ, J
     end
-    r, J = residual(ROM, θ, σ, σ_prior)
+    r, J = residual(ROM, θ, d, σ, σ_prior)
     return θ, J
 end
 
-function residual(ROM, θ, σ, σ_prior)
+function residual(ROM, θ, d, σ, σ_prior)
     r, J = ComplexF64[], Vector{ComplexF64}[]
     for (ℓ, s) in enumerate(svals)
         F1, dF = rom_data(ROM, θ, s)
@@ -135,7 +138,7 @@ end
 # Laplace: posterior ≈ N(θ_map, Σ_laplace) with Σ_laplace = inv(2 J̃ᵀ J̃) at θ_map.
 # Returns (θ_map, Σ_laplace).
 function map_laplace(ROM, d, σ, σ_prior)
-    θ_map, J = gauss_newton(ROM, μ, σ, σ_prior)
+    θ_map, J = gauss_newton(ROM, μ, d, σ, σ_prior)
     Σ_laplace = inv(2 * (J' * J))
     return θ_map, Symmetric(Σ_laplace)
 end
@@ -194,24 +197,68 @@ function ess(x)
 end
 
 # ---- 8. Cache and plot ------------------------------------------------------------------
-# The FOM chain takes about 25 min: save the chains with the settings to
-# results/mcmc_inversion.jls and reload them when the settings are unchanged,
-# with `--recompute` to force a rerun (the pattern at the end of fom_inversion.jl).
+# Cache: every run is saved in results/mcmc_inversion.jls with its settings and reloaded
+# when they are unchanged (see the Run section below).
 #
 # Plot: one panel per target with histograms of k/k0 for L0 and L1, the Laplace
 # Gaussian, the prior density and the truth; save mcmc_inversion.png.
 function plot_posteriors(chain_fom, chain_rom, θ_map, Σ_laplace)
-    error("TODO §8: plot_posteriors")
+    # density of k/k0 = e^θ when θ ~ N(m, s²) (log-normal): N(log k; m, s²) / k
+    lognormal(k, m, s) = exp(-(log(k) - m)^2 / (2s^2)) / (k * s * sqrt(2π))
+    titles = ["target 1 (shallow)", "target 2 (deep)", "target 3 (deep)"]
+    panels = map(1:3) do i
+        kf, kr = exp.(chain_fom[i, :]), exp.(chain_rom[i, :])        # samples of k/k0
+        # x range: where the samples are, with the truth inside, plus a margin
+        lo, hi = extrema([quantile([kf; kr], [0.001, 0.999]); exp(θ_true[i])])
+        lo, hi = max(lo - 0.15 * (hi - lo), lo / 2), hi + 0.15 * (hi - lo)
+        edges, ks = range(lo, hi, length = 41), range(lo, hi, length = 400)
+        p = plot(xlabel = "k / k0", ylabel = i == 1 ? "density" : "", title = titles[i], xlims = (lo, hi),
+                 framestyle = :box, gridalpha = 0.15, legend = i == 3 ? :topright : false)
+        histogram!(p, kr; bins = edges, normalize = :pdf, color = "#2a78d6", fillalpha = 0.35, linewidth = 0,
+                   label = "L1 (ROM), $(length(kr)) samples")
+        stephist!(p, kf; bins = edges, normalize = :pdf, color = "#eb6834", linewidth = 2,
+                  label = "L0 (FOM), $(length(kf)) samples")
+        plot!(p, ks, lognormal.(ks, θ_map[i], sqrt(Σ_laplace[i, i])), color = "#1baf7a", linewidth = 2,
+              label = "Laplace N(θ_map, Σ_laplace)")
+        plot!(p, ks, lognormal.(ks, μ[i], σ_prior[i]), color = "#8a8984", linewidth = 1.5, linestyle = :dash,
+              label = "prior")
+        vline!(p, [exp(θ_true[i])], color = :black, linewidth = 1.5, label = "truth")
+        p
+    end
+    fig = plot(panels..., layout = (1, 3), size = (1400, 420), left_margin = 5Plots.mm, bottom_margin = 6Plots.mm)
+    savefig(fig, joinpath(@__DIR__, "mcmc_inversion.png"))
+    println("\nSaved mcmc_inversion.png")
 end
 
 # ---- Run ---------------------------------------------------------------------------------
+# results/mcmc_inversion.jls keeps every run, one per setting. A run whose settings are
+# already in the file is reloaded instead of recomputed; `--recompute` (in the REPL:
+# push!(ARGS, "--recompute")) redoes it and replaces the saved one. The settings are what
+# a run depends on, except the code: after changing the code, recompute.
+const RESULTS_FILE = joinpath(@__DIR__, "results", "mcmc_inversion.jls")
+settings = (; FOM, ε, SEED, μ, σ_prior, N_ROM, N_FOM, θ_train, d_true, ROM_TOL)
+runs = isfile(RESULTS_FILE) ? deserialize(RESULTS_FILE) : []
+# runs saved before ROM_TOL existed used the exact ROM: give them ROM_TOL = 0
+runs = [hasproperty(r.settings, :ROM_TOL) ? r : merge(r, (; settings = merge(r.settings, (; ROM_TOL = 0.0)))) for r in runs]
+saved = findfirst(r -> r.settings == settings, runs)
+
 @printf("ROM: n = %d basis vectors (FOM: N = %d unknowns)\n", size(ROM.U, 2), size(ROM.U, 1))
-rng = Xoshiro(SEED)
-d, σ = noisy_data(d_true, ε, rng)                                                   # §2
-θ_map, Σ_laplace = map_laplace(ROM, d, σ, σ_prior)                                  # §5
-Σprop = 2.38^2 / 3 * Σ_laplace                                                       # RWM proposal
-chain_rom, acc_rom = rwm(θ -> logpost(θ, F_rom, d, σ), θ_map, Σprop, N_ROM, rng)     # §6, L1
-chain_fom, acc_fom = rwm(θ -> logpost(θ, F_fom, d, σ), θ_map, Σprop, N_FOM, rng)     # §6, L0
+if saved !== nothing && !("--recompute" in ARGS)
+    (; d, σ, θ_map, Σ_laplace, chain_rom, acc_rom, chain_fom, acc_fom) = runs[saved]
+    println("Loaded the run computed $(runs[saved].computed) from results/$(basename(RESULTS_FILE))")
+else
+    rng = Xoshiro(SEED)
+    d, σ = noisy_data(d_true, ε, rng)                                                   # §2
+    θ_map, Σ_laplace = map_laplace(ROM, d, σ, σ_prior)                                  # §5
+    Σprop = 2.38^2 / 3 * Σ_laplace                                                       # RWM proposal
+    chain_rom, acc_rom = rwm(θ -> logpost(θ, F_rom, d, σ), θ_map, Σprop, N_ROM, rng)     # §6, L1
+    chain_fom, acc_fom = rwm(θ -> logpost(θ, F_fom, d, σ), θ_map, Σprop, N_FOM, rng)     # §6, L0
+    filter!(r -> r.settings != settings, runs)                                           # §8: save
+    push!(runs, (; settings, computed = string(now()), d, σ, θ_map, Σ_laplace, chain_rom, acc_rom, chain_fom, acc_fom))
+    mkpath(dirname(RESULTS_FILE))
+    serialize(RESULTS_FILE, runs)
+    println("Saved the run to results/$(basename(RESULTS_FILE)) ($(length(runs)) runs in the file)")
+end
 summarize("L0 (FOM)", chain_fom)                                                     # §7
 summarize("L1 (ROM)", chain_rom)
-#MAKE_PLOTS && plot_posteriors(chain_fom, chain_rom, θ_map, Σ_laplace)                # §8
+MAKE_PLOTS && plot_posteriors(chain_fom, chain_rom, θ_map, Σ_laplace)                 # §8
