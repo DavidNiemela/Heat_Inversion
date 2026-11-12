@@ -12,7 +12,7 @@ include("sbp_operators.jl")           # sbp_block, sbp_varcoef_block
 const k0 = 1.0                                    #The background conductivity
 const heaters = [(x, 0.9) for x in (0.2, 0.4, 0.6, 0.8)]    # Heater locations (x, y)
 const w_heater = 0.04                           # Width of the Gaussian heater blobs
-const svals = [0.1im, 1.0im, 10.0im, 100.0im, 10.0]     # lock-in s = iω, and one real s
+const svals = [0.1im, 1.0im, 10.0im, 100.0im]     # lock-in s = iω, and one real s
 const κ = 2.0                                     # safety factor on the minimal penalties
 const h_c = 1.0                                   # heat-transfer coefficient of Robin walls
 
