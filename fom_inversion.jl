@@ -11,10 +11,11 @@
 # =============================================================================
 #
 #  0. All walls lose heat to the surrounding air, -k ∂u/∂n = h_c u (Robin, h_c = 1).
-#     The four heaters = sensors are Gaussian heat fluxes q_l into the top wall at
+#     The four heaters = sensors are heat fluxes q_l into the top wall at
 #     x = 0.2, 0.4, 0.6, 0.8 (forward2d.jl), -k ∂u/∂n = h_c u - q_l there; each
 #     sensor reads the q_l-weighted surface temperature, so F_jl = L_jᵀ u_l with L
-#     the boundary loads ∫ q_l v ds.
+#     the boundary loads ∫ q_l v ds. Each q_l is cos² on [x_l - 0.1, x_l + 0.1], so
+#     the four supports are disjoint and the loads exactly orthogonal.
 #  1. Truth: LGL 8 with SATs at h = 1/640 (data error about 1e-6) at c_true, the
 #     stand-in for the experiment. The data are its F_true(s_ℓ), without noise.
 #  2. FOM: LGL 4 by projection at h = 1/80 (forward2d.jl), 𝒜(c) = 𝒜₀ + Σ c_i 𝒜_i,
@@ -53,7 +54,7 @@ const RESULTS_DIR = joinpath(@__DIR__, "results")
 const sources = :top_surface                      # heaters = sensors on the top wall
 const TRUTH_FILE = joinpath(RESULTS_DIR, "truth_sharp_$(TRUTH.walls)_top.jls")
 const RESULTS_FILE = joinpath(RESULTS_DIR, "fom_inversion.jls")
-const truth_settings = (; TRUTH, sources, c_true, xcuts, ycuts, target_blocks, heaters, w_heater, svals, κ, k0, h_c)
+const truth_settings = (; TRUTH, sources, c_true, xcuts, ycuts, target_blocks, heaters, a_heater, svals, κ, k0, h_c)
 const settings = (; truth_settings, starts, FOM)
 
 # the data of the truth model, solved once and saved
@@ -164,7 +165,7 @@ function plot_results(R)
               lw = 2, marker = :circle, ms = 4, msw = 0, label = run.name)
     end
     p2 = plot(xlabel = "target", ylabel = "k / k0", framestyle = :box, gridalpha = 0.15, yscale = :log10,
-              xticks = (1:3, ["D₁ (shallow)", "D₂ (deep)", "D₃ (deep)"]), xlims = (0.5, 3.5), ylims = (0.3, 10),
+              xticks = (1:3, ["D₁ (shallow)", "D₂ (middle)", "D₃ (deep)"]), xlims = (0.5, 3.5), ylims = (0.3, 10),
               legend = :bottomleft, title = "estimates")
     for (k, run) in enumerate(R.runs)
         scatter!(p2, (1:3) .+ 0.12 * (2k - 3), exp.(run.θ), color = colors[k], markerstrokecolor = colors[k],

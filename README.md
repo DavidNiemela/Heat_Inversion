@@ -44,7 +44,7 @@ julia -t auto --project=. rom_inversion.jl
 ```
 
 - It needs the truth data, so on a fresh clone run `fom_inversion.jl` first.
-- **Offline**, it makes 35 FOM solves (7 parameter points × 5 frequencies) and
+- **Offline**, it makes 56 FOM solves (7 parameter points × 8 frequencies) and
   orthonormalises the snapshots by a QR into the basis U. From U it forms the small matrices
   Hᵢ = UᵀAᵢU and Br = UᵀL.
 - **Online**, it runs Gauss–Newton with the ROM from the nominal values, then checks the
@@ -53,9 +53,9 @@ julia -t auto --project=. rom_inversion.jl
 
 ## Expected result
 
-Both inversions give k/k0 = 4.9962, 0.4994, 3.0036 (true values 5, 0.5, 3). The remaining
-0.1 % error is the FOM's discretization error relative to the truth model. The ROM
-reproduces the FOM data at the estimate to about 1e-11.
+Both inversions give k/k0 = 4.9968, 0.4998, 3.0012 (true values 5, 0.5, 3). The remaining
+error of at most 0.06 % is the FOM's discretization error relative to the truth model. The
+ROM reproduces the FOM data at the estimate to about 1e-12.
 
 ## Files
 

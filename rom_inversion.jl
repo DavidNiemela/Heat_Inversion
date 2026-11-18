@@ -23,7 +23,10 @@ m = targets_model(4, 1; method = :projection, basis = :lgl, walls = :robin)   # 
 L = surface_loads(m)                              # heater loads, N × 4 (one column per heater)
 truth_file = joinpath(@__DIR__, "results", "truth_sharp_robin_top.jls")
 isfile(truth_file) || error("run fom_inversion.jl first, it writes the truth data to $truth_file")
-d = deserialize(truth_file).F                     # d[ℓ]: 4×4 noise-free data at s = svals[ℓ]
+truth = deserialize(truth_file)
+get(truth.settings, :a_heater, nothing) == a_heater ||
+    error("the truth data in $truth_file are for other heaters: run fom_inversion.jl first")
+d = truth.F                     # d[ℓ]: 4×4 noise-free data at s = svals[ℓ]
 θ_true    = log.(1 .+ c_true)                     # parameters θᵢ = log(kᵢ/k0), so cᵢ = e^θᵢ - 1
 θ_nominal = log.([4.0, 0.6, 2.5])                 # manufacturing values: training centre and start
 c(θ) = exp.(θ) .- 1

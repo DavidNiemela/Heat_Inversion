@@ -1,19 +1,20 @@
 # =============================================================================
-#  Bayesian inversion by MCMC, first stochastic step (slides 5, 6 and 13): noisy
-#  data, the manufacturing prior, and the posterior sampled with the full model
-#  (L0, the reference) and with the ROM, its error ignored (L1).
+#  Bayesian inversion by MCMC (slides 5, 6, 12 and 13): noisy data, the manufacturing
+#  prior, and the posterior sampled with three likelihoods.
 #
 #      data       d_ℓ = F_true(s_ℓ) + e_ℓ,   e_ℓ,jl ~ CN(0, σ_ℓ²),   σ_ℓ = ε max_jl |F_true(s_ℓ)|
 #      prior      θᵢ = log(kᵢ/k0) ~ N(μᵢ, sᵢ²)
 #      posterior  π(θ | d) ∝ exp(-Φ(θ)) · prior(θ)
-#                 Φ(θ) = Σ_ℓ Σ_{j≤l} |d_ℓ,jl - F_jl(s_ℓ; θ)|² / σ_ℓ²
-#      L0: F = the FOM,   L1: F = the ROM F₁
+#      L0: the FOM,                Φ = Σ_ℓ Σ_{j≤l} |d_ℓ,jl - F_jl(s_ℓ; θ)|² / σ_ℓ²
+#      L1: the ROM, error ignored, the same with F₁ for F
+#      L2: the ROM + its error,    Φ = Σ_ℓ Σ_{j≤l} [ |d_ℓ,jl - F₁,jl|² / v_ℓ + log(π v_ℓ) ],
+#                                  v_ℓ(θ) = σ_ℓ² + γ η_ℓ(θ)²
+#  with η the Gauss–Radau error estimate of the ROM (rom.jl). The ROM is grown by the
+#  greedy Algorithm 1 until η ≤ τσ on a training set (ROM_BUILD = :greedy), or built
+#  from fixed training points (ROM_BUILD = :training).
 #
 #  Sampler: random-walk Metropolis, with the proposal covariance from the Laplace
-#  approximation at the MAP.
-#
-#  STATUS: OUTLINE. Section 1 is filled in; sections 2–8 are stubs that stop with
-#  "TODO". Fill them in order: running the script stops at the next one to write.
+#  approximation at the MAP (L2 uses the ROM's MAP and Laplace covariance).
 #
 #  Run from this folder:   julia -t auto --project=. mcmc_inversion.jl
 #  Needs the truth data written by fom_inversion.jl.
@@ -22,7 +23,7 @@
 using LinearAlgebra, Printf, Random, Serialization, Statistics
 using Dates: now
 include("forward2d.jl")   # model, heaters, svals, forward_data
-include("rom.jl")         # build_rom, rom_data
+include("rom.jl")         # build_rom, greedy_rom, rom_data, rom_estimate
 
 const MAKE_PLOTS = true   # set to false to skip loading Plots
 MAKE_PLOTS && using Plots
@@ -33,34 +34,57 @@ m = targets_model(FOM.acc, FOM.r; method = FOM.method, basis = FOM.basis, walls 
 L = surface_loads(m)                              # heater loads, N × 4 (one column per heater)
 truth_file = joinpath(@__DIR__, "results", "truth_sharp_robin_top.jls")
 isfile(truth_file) || error("run fom_inversion.jl first, it writes the truth data to $truth_file")
-d_true = deserialize(truth_file).F                # d_true[ℓ]: 4×4 noise-free data at s = svals[ℓ]
+truth = deserialize(truth_file)
+get(truth.settings, :a_heater, nothing) == a_heater ||
+    error("the truth data in $truth_file are for other heaters: run fom_inversion.jl first")
+d_true = truth.F                # d_true[ℓ]: 4×4 noise-free data at s = svals[ℓ]
 θ_true    = log.(1 .+ c_true)                     # parameters θᵢ = log(kᵢ/k0), so cᵢ = e^θᵢ - 1
 θ_nominal = log.(1 .+ (1.0-1e-1).*c_true)                 # manufacturing values
 c(θ) = exp.(θ) .- 1
 entries = [(j, l) for l in 1:4 for j in 1:l]      # upper triangle j ≤ l (F is symmetric)
-
-# the ROM of rom_inversion.jl: 7 training points around the nominal values
-θ_train = [θ_nominal]
-for i in 1:3, δ in (-0.3, 0.3)
-    push!(θ_train, θ_nominal .+ δ .* (1:3 .== i))
-end
-const ROM_TOL = 1e-6     # 0: all snapshots (exact ROM); 1e-2 to 3e-2: loose, ROM error ≈ noise
-ROM = build_rom(m, L, θ_train; tol = ROM_TOL)
 
 # settings of the stochastic part
 const ε       = 1e-3                              # noise level relative to max|F(s_ℓ)| (also try 1e-2)
 const SEED    = 512                              # fixed seed: the same noise and chains every run
 const μ       = θ_nominal                         # prior mean of θ: the manufacturing values
 const σ_prior = fill(0.3, 3)                      # prior sd of θ (about 30 % in k)
-const N_ROM   = 20000                              # chain lengths: ROM ≈ 5 ms per step,
-const N_FOM   = 1000                            #                FOM ≈ 0.14 s per step
+const N_ROM   = 20000                             # chain lengths: L1 and L2 (ROM),
+const N_FOM   = 1000                              #                L0 (FOM ≈ 0.15 s per step)
+const GAMMA   = 0.5                               # L2: v = σ² + γη² (½: uniform on the disc of radius η)
+σ_noise = [ε * maximum(abs, F) for F in d_true]  # σ_ℓ, known before the noise draw (= σ of noisy_data)
+
+# The ROM, either
+#   :greedy    Algorithm 1 (greedy_rom in rom.jl): grown until η(s_ℓ; θ) ≤ τ σ_ℓ on the
+#              training set Ξ = N_TRAIN prior draws + the 8 corners of μ ± 3.5 σ_prior
+#   :training  snapshots at 7 fixed points around the nominal values (build_rom), as in
+#              rom_inversion.jl; ROM_TOL = 0 keeps all, > 0 truncates the pivoted QR
+# It is built only when a run is computed (make_rom, called in the Run section).
+const ROM_BUILD = :greedy
+const ROM_TAU   = 0.1                             # greedy: η ≤ τσ (0.1: an order below the noise)
+const N_TRAIN   = 1000                            # greedy: prior draws in Ξ
+const XI_SEED   = 1                               # greedy: seed of Ξ (not SEED: the noise must not change the ROM)
+θ_train = [θ_nominal]                             # training: θ_nominal and ±0.3 in each θᵢ
+for i in 1:3, δ in (-0.3, 0.3)
+    push!(θ_train, θ_nominal .+ δ .* (1:3 .== i))
+end
+const ROM_TOL = 1e-6                              # training: 0 all snapshots; 1e-2 to 3e-2 loose
+rom_settings = ROM_BUILD == :greedy ? (; ROM_BUILD, ROM_TAU, N_TRAIN, XI_SEED) : (; ROM_BUILD, θ_train, ROM_TOL)
+
+# returns (ROM, history); history is the greedy's (empty for :training)
+function make_rom()
+    ROM_BUILD == :training && return build_rom(m, L, θ_train; tol = ROM_TOL), []
+    rng = Xoshiro(XI_SEED)
+    Ξ = [[μ .+ σ_prior .* randn(rng, 3) for _ in 1:N_TRAIN];
+         vec([μ .+ 3.5 .* σ_prior .* [a, b, c] for a in (-1, 1), b in (-1, 1), c in (-1, 1)])]
+    println("Greedy ROM (Algorithm 1): η ≤ τσ with τ = $ROM_TAU on $(length(Ξ)) training points")
+    return greedy_rom(m, L, Ξ, ROM_TAU .* σ_noise)
+end
 
 # ---- 2. Noisy data ----------------------------------------------------------------
 # d_ℓ = d_true,ℓ + e_ℓ with complex Gaussian noise, one level per frequency:
 #   σ_ℓ = ε · max_jl |d_true,ℓ|
 #   e_ℓ,jl = σ_ℓ (randn(rng) + im * randn(rng)) / √2,   so that E|e|² = σ_ℓ²
-# Only the entries j ≤ l (`entries`) are used later. For s = 10 the data are real;
-# complex noise there is still consistent with the likelihood below.
+# Only the entries j ≤ l (`entries`) are used later.
 # Returns (d, σ): d[ℓ] the noisy 4×4 data, σ[ℓ] the noise level of frequency ℓ.
 function noisy_data(d_true, ε, rng)
     d, σ = Vector{Matrix{ComplexF64}}(), Float64[]
@@ -79,7 +103,7 @@ function logprior(θ)
     return -0.5 * sum(((θ .- μ) ./ σ_prior).^2)
 end
 
-# ---- 4. Likelihoods L0 (FOM) and L1 (ROM) ----------------------------------------------
+# ---- 4. Likelihoods L0 (FOM), L1 (ROM) and L2 (ROM + error estimate) --------------------
 # The data of each model at θ, as a vector over the frequencies of 4×4 matrices:
 F_fom(θ) = [sol.F for sol in forward_data(L, m.W, m.op(c(θ)))]
 F_rom(θ) = [rom_data(ROM, θ, s)[1] for s in svals]
@@ -106,6 +130,21 @@ end
 function logpost(θ, Fmodel, d, σ)
     return -misfit(Fmodel(θ), d, σ) + logprior(θ)
 end
+
+# L2: the ROM data F₁ with the error estimate η_ℓ(θ) (rom_estimate) as extra variance,
+#   v_ℓ(θ) = σ_ℓ² + γ η_ℓ(θ)²,   Φ₂ = Σ_ℓ Σ_{(j,l) ∈ entries} [ |d - F₁|² / v_ℓ + log(π v_ℓ) ].
+# The log term stays because v depends on θ (for L0 and L1 it is a constant and dropped).
+function misfit2(est, d, σ)
+    Φ = 0.0
+    for ℓ in eachindex(svals)
+        v = σ[ℓ]^2 + GAMMA * est.η[ℓ]^2
+        for (j, l) in entries
+            Φ += abs2(d[ℓ][j, l] - est.F1[ℓ][j, l]) / v + log(π * v)
+        end
+    end
+    return Φ
+end
+logpost2(θ, d, σ) = -misfit2(rom_estimate(ROM, θ), d, σ) + logprior(θ)
 
 
 function gauss_newton(Fjac, θ, d, σ, σ_prior; maxit = 20)
@@ -207,19 +246,19 @@ end
 # when they are unchanged (see the Run section below).
 #
 # Plot: one column per target, in θ (top row) and in k/k0 (bottom row): histograms of
-# L0 and L1, their Laplace approximations lap = (θ_map, Σ_laplace), the prior density
-# and the truth; save mcmc_inversion.png.
-function plot_posteriors(chain_fom, chain_rom, lap_fom, lap_rom)
+# L0, L1 and L2, the Laplace approximations lap = (θ_map, Σ_laplace) of L0 and L1, the
+# prior density and the truth; save mcmc_inversion.png.
+function plot_posteriors(chain_fom, chain_rom, chain_rom2, lap_fom, lap_rom)
     # densities when θ ~ N(m, s²): of θ, and of k/k0 = e^θ (log-normal): N(log k; m, s²) / k
     gauss(θ, m, s) = exp(-(θ - m)^2 / (2s^2)) / (s * sqrt(2π))
     lognormal(k, m, s) = gauss(log(k), m, s) / k
-    titles = ["target 1 (shallow)", "target 2 (deep)", "target 3 (deep)"]
+    titles = ["target 1 (shallow)", "target 2 (middle)", "target 3 (deep)"]
     # the panel of target i in the variable x = T(θ), whose density is f(x, m, s) when θ ~ N(m, s²)
     function panel(i, T, f, xlabel, ylabel, title, legend)
-        xf, xr = T.(chain_fom[i, :]), T.(chain_rom[i, :])            # samples of x
+        xf, xr, x2 = T.(chain_fom[i, :]), T.(chain_rom[i, :]), T.(chain_rom2[i, :])   # samples of x
         # x range: the whole prior (its 0.1 % to 99.9 % quantiles, μ ± 3.09 sd in θ), the
         # samples and the truth, plus a margin (k/k0 stays > 0)
-        slo, shi = extrema([xf; xr])                                   # range of the samples
+        slo, shi = extrema([xf; xr; x2])                               # range of the samples
         lo, hi = extrema([slo, shi, T(μ[i] - 3.09 * σ_prior[i]), T(μ[i] + 3.09 * σ_prior[i]), T(θ_true[i])])
         δ = 0.05 * (hi - lo)
         lo, hi = (T === exp ? max(lo - δ, lo / 2) : lo - δ), hi + δ
@@ -233,6 +272,8 @@ function plot_posteriors(chain_fom, chain_rom, lap_fom, lap_rom)
                    label = "L1 (ROM), $(length(xr)) samples")
         stephist!(p, xf; bins = edges, normalize = :pdf, color = "#eb6834", linewidth = 2,
                   label = "L0 (FOM), $(length(xf)) samples")
+        stephist!(p, x2; bins = edges, normalize = :pdf, color = "#5b2a86", linewidth = 2,
+                  label = "L2 (ROM + error), $(length(x2)) samples")
         for ((θ_map, Σ_laplace), style, name) in ((lap_rom, :solid, "L1"), (lap_fom, :dash, "L0"))
             plot!(p, xs, f.(xs, θ_map[i], sqrt(Σ_laplace[i, i])), color = "#1baf7a", linewidth = 2,
                   linestyle = style, label = "Laplace, $name")
@@ -255,19 +296,17 @@ end
 # push!(ARGS, "--recompute")) redoes it and replaces the saved one. The settings are what
 # a run depends on, except the code: after changing the code, recompute.
 const RESULTS_FILE = joinpath(@__DIR__, "results", "mcmc_inversion.jls")
-settings = (; FOM, ε, SEED, μ, σ_prior, N_ROM, N_FOM, θ_train, d_true, ROM_TOL)
-runs = isfile(RESULTS_FILE) ? deserialize(RESULTS_FILE) : []
-# runs saved before ROM_TOL existed used the exact ROM: give them ROM_TOL = 0. Any[...]
-# so that runs with other fields (e.g. θ_map_fom) can be pushed to the same vector.
-runs = Any[hasproperty(r.settings, :ROM_TOL) ? r : merge(r, (; settings = merge(r.settings, (; ROM_TOL = 0.0)))) for r in runs]
-# runs saved before L0 had its own MAP (no θ_map_fom) are recomputed
-saved = findfirst(r -> r.settings == settings && hasproperty(r, :θ_map_fom), runs)
+settings = (; FOM, ε, SEED, μ, σ_prior, N_ROM, N_FOM, d_true, rom_settings, GAMMA)
+runs = isfile(RESULTS_FILE) ? Any[deserialize(RESULTS_FILE)...] : []   # Any: runs of different layouts
+saved = findfirst(r -> r.settings == settings, runs)
 
-@printf("ROM: n = %d basis vectors (FOM: N = %d unknowns)\n", size(ROM.U, 2), size(ROM.U, 1))
 if saved !== nothing && !("--recompute" in ARGS)
-    (; d, σ, θ_map_rom, Σ_laplace_rom, θ_map_fom, Σ_laplace_fom, chain_rom, acc_rom, chain_fom, acc_fom) = runs[saved]
+    (; d, σ, θ_map_rom, Σ_laplace_rom, θ_map_fom, Σ_laplace_fom, chain_rom, acc_rom, chain_fom, acc_fom,
+       chain_rom2, acc_rom2, rom_n, rom_history, check) = runs[saved]
     println("Loaded the run computed $(runs[saved].computed) from results/$(basename(RESULTS_FILE))")
 else
+    ROM, rom_history = make_rom()                                                       # the ROM (§1)
+    rom_n = size(ROM.U, 2)
     rng = Xoshiro(SEED)
     d, σ = noisy_data(d_true, ε, rng)                                                   # §2
     # §5: each chain gets the MAP and Laplace covariance of its own model; the FOM's
@@ -279,13 +318,32 @@ else
     # §6: RWM with the proposal covariance 2.38²/3 · Σ_laplace
     chain_rom, acc_rom = rwm(θ -> logpost(θ, F_rom, d, σ), θ_map_rom, 2.38^2 / 3 * Σ_laplace_rom, N_ROM, rng)   # L1
     chain_fom, acc_fom = rwm(θ -> logpost(θ, F_fom, d, σ), θ_map_fom, 2.38^2 / 3 * Σ_laplace_fom, N_FOM, rng)   # L0
+    # L2 from the ROM's MAP with the ROM's Laplace proposal (only the start and the
+    # proposal; the chain samples the L2 posterior)
+    chain_rom2, acc_rom2 = rwm(θ -> logpost2(θ, d, σ), θ_map_rom, 2.38^2 / 3 * Σ_laplace_rom, N_ROM, rng)       # L2
+    # the error estimate against the true ROM error at the FOM's MAP (one FOM solve)
+    est, Ff = rom_estimate(ROM, θ_map_fom), F_fom(θ_map_fom)
+    check = [(; err = opnorm(Ff[ℓ] - est.F1[ℓ]), η = est.η[ℓ]) for ℓ in eachindex(svals)]
     filter!(r -> r.settings != settings, runs)                                           # §8: save
     push!(runs, (; settings, computed = string(now()), d, σ, θ_map_rom, Σ_laplace_rom, θ_map_fom, Σ_laplace_fom,
-                 chain_rom, acc_rom, chain_fom, acc_fom))
+                 chain_rom, acc_rom, chain_fom, acc_fom, chain_rom2, acc_rom2, rom_n, rom_history, check))
     mkpath(dirname(RESULTS_FILE))
     serialize(RESULTS_FILE, runs)
     println("Saved the run to results/$(basename(RESULTS_FILE)) ($(length(runs)) runs in the file)")
 end
+
+# the ROM and its error estimate
+@printf("\nROM (%s): n = %d basis vectors (FOM: N = %d unknowns)\n", ROM_BUILD, rom_n, length(m.x))
+isempty(rom_history) ||
+    @printf("  greedy: %d steps, max η/τσ on Ξ from %.1e down to %.2f\n", length(rom_history) - 1,
+            first(rom_history).ratio, last(rom_history).ratio)
+println("  at the FOM's MAP:   s   ‖F - F₁‖/σ        η/σ   ‖F - F₁‖/η")
+for (ℓ, ch) in enumerate(check)
+    @printf("  %19s  %10.2e  %10.2e  %10.2e\n", @sprintf("%.4gi", imag(svals[ℓ])), ch.err / σ[ℓ], ch.η / σ[ℓ], ch.err / ch.η)
+end
+@printf("acceptance rates: L0 %.2f, L1 %.2f, L2 %.2f\n", acc_fom, acc_rom, acc_rom2)
+
 summarize("L0 (FOM)", chain_fom)                                                     # §7
 summarize("L1 (ROM)", chain_rom)
-MAKE_PLOTS && plot_posteriors(chain_fom, chain_rom, (θ_map_fom, Σ_laplace_fom), (θ_map_rom, Σ_laplace_rom))   # §8
+summarize("L2 (ROM + error)", chain_rom2)
+MAKE_PLOTS && plot_posteriors(chain_fom, chain_rom, chain_rom2, (θ_map_fom, Σ_laplace_fom), (θ_map_rom, Σ_laplace_rom))   # §8

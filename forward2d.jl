@@ -11,20 +11,31 @@ include("sbp_operators.jl")           # sbp_block, sbp_varcoef_block
 
 const k0 = 1.0                                    #The background conductivity
 const heaters = [(x, 0.9) for x in (0.2, 0.4, 0.6, 0.8)]    # Heater locations (x, y)
-const w_heater = 0.04                           # Width of the Gaussian heater blobs
-const svals = [0.1im, 1.0im, 10.0im, 100.0im]     # lock-in s = iω, and one real s
+const w_heater = 0.04                           # Width of the Gaussian heater blobs (interior heaters)
+const a_heater = 0.1                            # Half-width of the surface heaters (≤ 0.1: disjoint supports)
+const svals = im .* 10 .^ range(0, 3, length = 8)  # lock-in s = iω: 8 frequencies ω log-spaced in [1, 10³]
 const κ = 2.0                                     # safety factor on the minimal penalties
 const h_c = 1.0                                   # heat-transfer coefficient of Robin walls
 
 # Heaters = sensors. Interior heaters (used by the discretization studies): a Gaussian
 # blob of heat production b_l around (x_l, 0.9), with load W b_l. Surface heaters
-# (with Robin walls): a Gaussian heat flux q_l(x) into the top wall y = 1, entering
-# through -k ∂u/∂n = h_c u - q_l, with load ∫ q_l v ds; the sensor reads the same
+# (with Robin walls): a heat flux q_l(x) into the top wall y = 1, entering through
+# -k ∂u/∂n = h_c u - q_l, with load ∫ q_l v ds; the sensor reads the same
 # q_l-weighted average of the surface temperature. Either way F_jl = L_jᵀ u_l with
 # L the load vectors, so F stays symmetric.
+# The surface flux is q_l = cos²(π t/2) for t = (x - x_l)/a_heater, |t| < 1, and 0
+# otherwise (half its peak at ±a/2 = ±0.05, close to the old Gaussian of width 0.04).
+#  - With a_heater ≤ 0.1 (half the spacing) the four supports are disjoint (at 0.1 they
+#    touch at one node, where both are 0), so with W diagonal the loads are exactly
+#    orthogonal, L_jᵀ W⁻¹ L_l = 0 for j ≠ l. The centres are multiples of the block size
+#    0.05, so all four see the same nodes and have the same norm β: UᵀL = β E₁ (rom.jl).
+#  - With a_heater = 0.1 the support ends lie on element boundaries, so q_l is smooth
+#    inside every element and the FOM resolves it as well as a Gaussian (data error
+#    1.4e-5 at h = 1/80, against 9.7e-4 for a C^∞ bump of half-width 0.08, whose
+#    flat ends inside the elements are hard to resolve).
 
 heater(x, y, (xl, yl)) = exp(-((x - xl)^2 + (y - yl)^2) / (2w_heater^2)) # Heater located inside the domain
-surface_heater(x, xl) = exp(-(x - xl)^2 / (2w_heater^2))                 # Heater located on the top surface
+surface_heater(x, xl) = (t = (x - xl) / a_heater; abs(t) < 1 - 1e-12 ? cos(π * t / 2)^2 : 0.0)   # on the top surface
 interior_loads(x, y, W) = W * reduce(hcat, [heater.(x, y, Ref(hl)) for hl in heaters])  # Load vectors for interior heaters
 function surface_loads(m)
     haskey(m.wall, :ymax) || error("surface heaters need Robin walls")
@@ -36,7 +47,7 @@ end
 const c_true = [4.0, -0.5, 2.0]                   # k = 5, 0.5 and 3 times k0
 const xcuts = [0.0, 0.15, 0.4, 0.55, 0.85, 1.0]   # block edges, multiples of 0.05
 const ycuts = [0.0, 0.2, 0.4, 0.55, 0.8, 1.0]
-const target_blocks = [(2, 4), (4, 2), (2, 2)]    # (column, row) of the blocks D_1, D_2, D_3
+const target_blocks = [(2, 4), (4, 3), (2, 2)]    # (column, row) of D_1, D_2, D_3: depths 0.2–0.45, 0.45–0.6, 0.6–0.8
 const targets = [(xcuts[i], xcuts[i + 1], ycuts[j], ycuts[j + 1]) for (i, j) in target_blocks]
 
 """
