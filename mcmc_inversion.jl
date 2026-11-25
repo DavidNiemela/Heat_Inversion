@@ -14,7 +14,8 @@
 #  from fixed training points (ROM_BUILD = :training).
 #
 #  Sampler: random-walk Metropolis, with the proposal covariance from the Laplace
-#  approximation at the MAP (L2 uses the ROM's MAP and Laplace covariance).
+#  approximation at the MAP of each likelihood (for L2 by Newton, since its log v term
+#  makes -log π₂ not a sum of squares).
 #
 #  Run from this folder:   julia -t auto --project=. mcmc_inversion.jl
 #  Needs the truth data written by fom_inversion.jl.
@@ -188,6 +189,47 @@ function map_laplace(Fjac, d, σ, σ_prior; θ0 = μ)
     return θ_map, Symmetric(Σ_laplace)
 end
 
+# L2: -log π₂(θ) = Φ₂(θ) - log prior(θ) is not a sum of squares (the log v_ℓ(θ) term, which
+# pulls towards small η), so Gauss–Newton does not apply. Damped Newton instead, with the
+# gradient and Hessian by central differences (3 parameters, each evaluation one
+# rom_estimate, no FOM solve), from θ0 (the L1 MAP). Laplace: Σ = inv(∇²(-log π₂)) at the
+# MAP, the full Hessian (for L0 and L1 its Gauss–Newton part 2 J̃ᵀJ̃).
+function fd_derivatives(f, θ; h = 1e-4)
+    n = length(θ)
+    e(i) = h .* (1:n .== i)
+    fc = f(θ)
+    fp, fm = [f(θ + e(i)) for i in 1:n], [f(θ - e(i)) for i in 1:n]
+    g = (fp - fm) / 2h
+    H = zeros(n, n)
+    for i in 1:n, j in i:n
+        H[i, j] = H[j, i] = i == j ? (fp[i] - 2 * fc + fm[i]) / h^2 :
+            (f(θ + e(i) + e(j)) - f(θ + e(i) - e(j)) - f(θ - e(i) + e(j)) + f(θ - e(i) - e(j))) / 4h^2
+    end
+    return fc, g, Symmetric(H)
+end
+
+function map_laplace2(d, σ; θ0 = μ, maxit = 50)
+    f(θ) = -logpost2(θ, d, σ)
+    θ = copy(θ0)
+    for it in 0:maxit
+        f0, g, H = fd_derivatives(f, θ)
+        @printf("  step %2d   -log π₂ %.6e   |∇| %.1e   k/k0 = %s\n", it, f0, norm(g),
+                join([@sprintf("%.4f", k) for k in exp.(θ)], "  "))
+        # Newton step where H > 0, else a step of 0.1 down the gradient; halve until f decreases
+        Δθ = isposdef(H) ? -(H \ g) : -0.1 * g / norm(g)
+        t = 1.0
+        while f(θ + t * Δθ) >= f0 && t > 1e-6
+            t /= 2
+        end
+        t > 1e-6 || break                         # no decrease: at the minimum to rounding
+        θ = θ + t * Δθ
+        norm(t * Δθ) < 1e-8 && break
+    end
+    H = fd_derivatives(f, θ)[3]
+    isposdef(H) || error("L2: the Hessian at the end of Newton is not positive definite, not at a minimum")
+    return θ, Symmetric(inv(H))
+end
+
 # ---- 6. Random-walk Metropolis ---------------------------------------------------------
 # From θ0, N steps of
 #   propose  θ' = θ + C z,   z = randn(rng, 3),   C = cholesky(Σprop).L
@@ -246,9 +288,9 @@ end
 # when they are unchanged (see the Run section below).
 #
 # Plot: one column per target, in θ (top row) and in k/k0 (bottom row): histograms of
-# L0, L1 and L2, the Laplace approximations lap = (θ_map, Σ_laplace) of L0 and L1, the
+# L0, L1 and L2, their Laplace approximations lap = (θ_map, Σ_laplace), the
 # prior density and the truth; save mcmc_inversion.png.
-function plot_posteriors(chain_fom, chain_rom, chain_rom2, lap_fom, lap_rom)
+function plot_posteriors(chain_fom, chain_rom, chain_rom2, lap_fom, lap_rom, lap_rom2)
     # densities when θ ~ N(m, s²): of θ, and of k/k0 = e^θ (log-normal): N(log k; m, s²) / k
     gauss(θ, m, s) = exp(-(θ - m)^2 / (2s^2)) / (s * sqrt(2π))
     lognormal(k, m, s) = gauss(log(k), m, s) / k
@@ -274,7 +316,7 @@ function plot_posteriors(chain_fom, chain_rom, chain_rom2, lap_fom, lap_rom)
                   label = "L0 (FOM), $(length(xf)) samples")
         stephist!(p, x2; bins = edges, normalize = :pdf, color = "#5b2a86", linewidth = 2,
                   label = "L2 (ROM + error), $(length(x2)) samples")
-        for ((θ_map, Σ_laplace), style, name) in ((lap_rom, :solid, "L1"), (lap_fom, :dash, "L0"))
+        for ((θ_map, Σ_laplace), style, name) in ((lap_rom, :solid, "L1"), (lap_fom, :dash, "L0"), (lap_rom2, :dot, "L2"))
             plot!(p, xs, f.(xs, θ_map[i], sqrt(Σ_laplace[i, i])), color = "#1baf7a", linewidth = 2,
                   linestyle = style, label = "Laplace, $name")
         end
@@ -298,11 +340,12 @@ end
 const RESULTS_FILE = joinpath(@__DIR__, "results", "mcmc_inversion.jls")
 settings = (; FOM, ε, SEED, μ, σ_prior, N_ROM, N_FOM, d_true, rom_settings, GAMMA)
 runs = isfile(RESULTS_FILE) ? Any[deserialize(RESULTS_FILE)...] : []   # Any: runs of different layouts
-saved = findfirst(r -> r.settings == settings, runs)
+# (runs saved before L2 had its own MAP, without θ_map_rom2, are recomputed and replaced)
+saved = findfirst(r -> r.settings == settings && haskey(r, :θ_map_rom2), runs)
 
 if saved !== nothing && !("--recompute" in ARGS)
-    (; d, σ, θ_map_rom, Σ_laplace_rom, θ_map_fom, Σ_laplace_fom, chain_rom, acc_rom, chain_fom, acc_fom,
-       chain_rom2, acc_rom2, rom_n, rom_history, check) = runs[saved]
+    (; d, σ, θ_map_rom, Σ_laplace_rom, θ_map_fom, Σ_laplace_fom, θ_map_rom2, Σ_laplace_rom2, chain_rom, acc_rom,
+       chain_fom, acc_fom, chain_rom2, acc_rom2, rom_n, rom_history, check) = runs[saved]
     println("Loaded the run computed $(runs[saved].computed) from results/$(basename(RESULTS_FILE))")
 else
     ROM, rom_history = make_rom()                                                       # the ROM (§1)
@@ -318,15 +361,18 @@ else
     # §6: RWM with the proposal covariance 2.38²/3 · Σ_laplace
     chain_rom, acc_rom = rwm(θ -> logpost(θ, F_rom, d, σ), θ_map_rom, 2.38^2 / 3 * Σ_laplace_rom, N_ROM, rng)   # L1
     chain_fom, acc_fom = rwm(θ -> logpost(θ, F_fom, d, σ), θ_map_fom, 2.38^2 / 3 * Σ_laplace_fom, N_FOM, rng)   # L0
-    # L2 from the ROM's MAP with the ROM's Laplace proposal (only the start and the
-    # proposal; the chain samples the L2 posterior)
-    chain_rom2, acc_rom2 = rwm(θ -> logpost2(θ, d, σ), θ_map_rom, 2.38^2 / 3 * Σ_laplace_rom, N_ROM, rng)       # L2
+    # L2 with its own MAP and Laplace covariance: η moves the mode and changes the shape
+    # (no rng used, so the chains of L0 and L1 are as before)
+    println("MAP and Laplace with the ROM + error (L2), from the ROM's MAP:")
+    θ_map_rom2, Σ_laplace_rom2 = map_laplace2(d, σ; θ0 = θ_map_rom)
+    chain_rom2, acc_rom2 = rwm(θ -> logpost2(θ, d, σ), θ_map_rom2, 2.38^2 / 3 * Σ_laplace_rom2, N_ROM, rng)     # L2
     # the error estimate against the true ROM error at the FOM's MAP (one FOM solve)
     est, Ff = rom_estimate(ROM, θ_map_fom), F_fom(θ_map_fom)
     check = [(; err = opnorm(Ff[ℓ] - est.F1[ℓ]), η = est.η[ℓ]) for ℓ in eachindex(svals)]
     filter!(r -> r.settings != settings, runs)                                           # §8: save
     push!(runs, (; settings, computed = string(now()), d, σ, θ_map_rom, Σ_laplace_rom, θ_map_fom, Σ_laplace_fom,
-                 chain_rom, acc_rom, chain_fom, acc_fom, chain_rom2, acc_rom2, rom_n, rom_history, check))
+                 θ_map_rom2, Σ_laplace_rom2, chain_rom, acc_rom, chain_fom, acc_fom, chain_rom2, acc_rom2,
+                 rom_n, rom_history, check))
     mkpath(dirname(RESULTS_FILE))
     serialize(RESULTS_FILE, runs)
     println("Saved the run to results/$(basename(RESULTS_FILE)) ($(length(runs)) runs in the file)")
@@ -341,9 +387,14 @@ println("  at the FOM's MAP:   s   ‖F - F₁‖/σ        η/σ   ‖F - F₁�
 for (ℓ, ch) in enumerate(check)
     @printf("  %19s  %10.2e  %10.2e  %10.2e\n", @sprintf("%.4gi", imag(svals[ℓ])), ch.err / σ[ℓ], ch.η / σ[ℓ], ch.err / ch.η)
 end
+println("\nMAP k/k0 (Laplace sd of θ) of each likelihood:")
+for (name, θm, Σ) in (("L0", θ_map_fom, Σ_laplace_fom), ("L1", θ_map_rom, Σ_laplace_rom), ("L2", θ_map_rom2, Σ_laplace_rom2))
+    @printf("  %s  %s\n", name, join([@sprintf("%8.4f (%.4f)", exp(θm[i]), sqrt(Σ[i, i])) for i in 1:3], "  "))
+end
 @printf("acceptance rates: L0 %.2f, L1 %.2f, L2 %.2f\n", acc_fom, acc_rom, acc_rom2)
 
 summarize("L0 (FOM)", chain_fom)                                                     # §7
 summarize("L1 (ROM)", chain_rom)
 summarize("L2 (ROM + error)", chain_rom2)
-MAKE_PLOTS && plot_posteriors(chain_fom, chain_rom, chain_rom2, (θ_map_fom, Σ_laplace_fom), (θ_map_rom, Σ_laplace_rom))   # §8
+MAKE_PLOTS && plot_posteriors(chain_fom, chain_rom, chain_rom2, (θ_map_fom, Σ_laplace_fom), (θ_map_rom, Σ_laplace_rom),
+                              (θ_map_rom2, Σ_laplace_rom2))   # §8
