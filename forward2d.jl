@@ -11,7 +11,7 @@ include("sbp_operators.jl")           # sbp_block, sbp_varcoef_block
 
 const k0 = 1.0                                    #The background conductivity
 const heaters = [(x, 0.9) for x in (0.2, 0.4, 0.6, 0.8)]    # Heater locations (x, y)
-const w_heater = 0.04                           # Width of the Gaussian heater blobs (interior heaters)
+const w_heater = 0.02                           # Width of the Gaussian heater blobs (interior heaters)
 const a_heater = 0.1                            # Half-width of the surface heaters (≤ 0.1: disjoint supports)
 const svals = im .* 10 .^ range(0, 3, length = 8)  # lock-in s = iω: 8 frequencies ω log-spaced in [1, 10³]
 const κ = 2.0                                     # safety factor on the minimal penalties

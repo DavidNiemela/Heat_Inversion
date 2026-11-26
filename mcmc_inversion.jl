@@ -61,7 +61,7 @@ const GAMMA   = 0.5                               # L2: v = σ² + γη² (½: u
 #              rom_inversion.jl; ROM_TOL = 0 keeps all, > 0 truncates the pivoted QR
 # It is built only when a run is computed (make_rom, called in the Run section).
 const ROM_BUILD = :greedy
-const ROM_TAU   = 0.1                             # greedy: η ≤ τσ (0.1: an order below the noise)
+const ROM_TAU   = 0.6                             # greedy: η ≤ τσ (0.1: an order below the noise)
 const N_TRAIN   = 1000                            # greedy: prior draws in Ξ
 const XI_SEED   = 1                               # greedy: seed of Ξ (not SEED: the noise must not change the ROM)
 θ_train = [θ_nominal]                             # training: θ_nominal and ±0.3 in each θᵢ
