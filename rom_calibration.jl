@@ -34,6 +34,7 @@ const CAL_KS = [1.0, 3.0, 8.0]
 const CAL_MS = [5, 10, 20, 50]
 const CAL_REPS = 3
 const CAL_ENRICH_M = [5, 20, 100]
+const CAL_ENRICH_TOL = 1e-3
 const CAL_NPTS = 100
 
 function cal_study()
@@ -106,9 +107,12 @@ function cal_study()
     sel = η_map .≥ 0.1
     push!(V, (fam = :lselect, label = "L2, k = 3, M = 100, ℓ with η ≥ 0.1σ ($(count(sel)) of $nℓ)",
               solves = count(sel) * CAL_NPTS, γ = γ3 .* sel, Rx = nothing))
-    for M in CAL_ENRICH_M
-        Rx = build_rom(S.m, S.L, [θ_cross; regions[r3][2][1:M]]; tol = FAR_TOL)
-        push!(V, (fam = :enrich, label = "L1, ROM enriched with the M = $M points (n = $(size(Rx.U, 2)))",
+    # with the ROM's own compression tol the basis stays at n ≈ 30 whatever M is; with a smaller
+    # tol the new snapshots are kept (the fair use of the M FOM evaluations)
+    for etol in (FAR_TOL, CAL_ENRICH_TOL), M in CAL_ENRICH_M
+        Rx = build_rom(S.m, S.L, [θ_cross; regions[r3][2][1:M]]; tol = etol)
+        push!(V, (fam = etol == FAR_TOL ? :enrich : :enrich2,
+                  label = "L1, ROM enriched with the M = $M points, tol $etol (n = $(size(Rx.U, 2)))",
                   solves = nℓ * M, γ = nothing, Rx))
     end
 
@@ -139,14 +143,15 @@ function cal_study()
 
     # figure: accuracy against FOM solves (the base L1 has none: a horizontal line)
     style = Dict(:region => ("#5b2a86", :diamond, "region (M = 100)"), :msweep => ("#2a78d6", :circle, "M sweep (k = 3)"),
-                 :lselect => ("#d62a5b", :utriangle, "selected frequencies"), :enrich => ("#2a9d5b", :rect, "L1, enriched ROM (baseline)"))
+                 :lselect => ("#d62a5b", :utriangle, "selected frequencies"), :enrich => ("#2a9d5b", :rect, "L1, enriched ROM, tol 3e-2"),
+                 :enrich2 => ("#0b6b3a", :hexagon, "L1, enriched ROM, tol 1e-3"))
     base = rows[findfirst(r -> r.fam == :base, rows)]
     panels = map([(:dΣ, "offset of the mean from L0 (Mahalanobis, L0 cov.)"), (:zmax, "largest |z| of the truth")]) do (f, yl)
         p = plot(xscale = :log10, xlabel = "FOM single-frequency solves for the calibration", ylabel = yl, framestyle = :box,
                  gridalpha = 0.15, legend = f == :dΣ ? :topright : false, legendfontsize = 7)
         hline!(p, [getfield(base, f)], color = "#eb6834", lw = 1.5, ls = :dash, label = "L1, no calibration")
         f == :zmax && hline!(p, [1.645], color = "#8a8984", lw = 1, ls = :dot, label = "")
-        for fam in (:region, :msweep, :lselect, :enrich)
+        for fam in (:region, :msweep, :lselect, :enrich, :enrich2)
             rs = filter(r -> r.fam == fam, rows); isempty(rs) && continue
             col, mk, lab = style[fam]
             scatter!(p, [r.solves for r in rs], [getfield(r, f) for r in rs], color = col, marker = mk, ms = 6, msw = 0, label = lab)

@@ -195,7 +195,7 @@ function plot_eta(R)
     xlims!(pb, (0, maximum(r.n for r in cr.roms if r.tol > 0) * 1.05))   # tol = 0 (n in the hundreds) off the axis
 
     # selected ROMs against ω: η (dashed) and the true error (solid), and their ratio
-    sel = [(r, "cross, tol $(r.tol), n = $(r.n)") for r in cr.roms if r.tol in (1e-1, 1e-3, 1e-5)]
+    sel = Any[(r, "cross, tol $(r.tol), n = $(r.n)") for r in cr.roms if r.tol in (1e-1, 1e-3, 1e-5)]   # Any: greedy rows differ
     append!(sel, [(r, "greedy, τ = $(r.τ), n = $(r.n)") for r in R.greedy])
     scol = cgrad(["#f2b591", "#7a2e0b"])
     sc(k) = scol[(k - 1) / max(1, length(sel) - 1)]
