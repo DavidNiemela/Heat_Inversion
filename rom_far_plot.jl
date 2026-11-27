@@ -20,6 +20,8 @@ using Plots
 const PLOT_SHIFT = parse(Float64, get(ENV, "FAR_PLOT_SHIFT", "0.6"))
 const PLOT_N = parse(Int, get(ENV, "FAR_PLOT_N", "40000"))
 const PLOT_SCALE = 3.0
+const PLOT_GREEDY = get(ENV, "FAR_PLOT_ROM", "small") == "greedy"   # FAR_PLOT_ROM=greedy: greedy ROM instead of the 7-point one
+const PLOT_TAG = PLOT_GREEDY ? "_greedy" : ""
 
 function far_plot()
     S = far_setup(); rn = S.rn
@@ -33,8 +35,16 @@ function far_plot()
         return Φ
     end
     cut(ch) = ch[:, ceil(Int, 0.1 * size(ch, 2)) + 1:end]
-    R = far_rom(S, S.θ_true .+ PLOT_SHIFT .* FAR_DIR)
-    @printf("ROM trained around θ_true + %.1f·(1,1,1)/√3, n = %d\n", PLOT_SHIFT, size(R.U, 2))
+    center = S.θ_true .+ PLOT_SHIFT .* FAR_DIR
+    if PLOT_GREEDY      # greedy ROM (as in rom_far_greedy.jl): Ξ = 1000 draws N(center, σ_prior²) + 8 corners at ±3.5 sd
+        rngΞ = Xoshiro(1)
+        Ξ = [[center .+ S.σ_prior .* randn(rngΞ, 3) for _ in 1:1000];
+             vec([center .+ 3.5 .* S.σ_prior .* [a, b, c] for a in (-1, 1), b in (-1, 1), c in (-1, 1)])]
+        R, _ = greedy_rom(S.m, S.L, Ξ, 0.6 .* rn.σ; verbose = false)
+    else
+        R = far_rom(S, center)
+    end
+    @printf("%s ROM trained around θ_true + %.1f·(1,1,1)/√3, n = %d\n", PLOT_GREEDY ? "greedy" : "small", PLOT_SHIFT, size(R.U, 2))
     θ_map, ok, J = far_map(S, θ -> Fjac_rom(R, θ))
     ok || error("Gauss–Newton did not converge")
     Σ_lap = inv(2 * (J' * J))
@@ -65,7 +75,7 @@ function far_plot()
 
     models = [("L0 (FOM)", cut(rn.chain_fom), "#eb6834"), ("L1 (ROM)", cut(ch1), "#2a78d6"),
               ("L2 cal", c2, "#5b2a86"), ("L2 cal (re)", cut(ch3), "#2a9d5b")]
-    serialize(joinpath(@__DIR__, "results", "rom_far_plot.jls"), (; shift = PLOT_SHIFT, models, γ1, γ2, θ_map, θ_true = S.θ_true))
+    serialize(joinpath(@__DIR__, "results", "rom_far_plot$(PLOT_TAG).jls"), (; shift = PLOT_SHIFT, models, γ1, γ2, θ_map, θ_true = S.θ_true))
 
     # numbers
     ref = models[1][2]; sdref = vec(std(ref, dims = 2)); mref = vec(mean(ref, dims = 2))
@@ -102,8 +112,9 @@ function far_plot()
         push!(panels, p)
     end
     plt = plot(panels...; layout = (2, 3), size = (1500, 850), margin = 4Plots.mm,
-               plot_title = @sprintf("ROM trained far from the posterior (shift %.1f): L0 samples, 90%% ellipses of each chain", PLOT_SHIFT))
-    out = joinpath(@__DIR__, "rom_far_plot.png")
+               plot_title = @sprintf("%s ROM trained far from the posterior (shift %.1f, n = %d): L0 samples, 90%% ellipses of each chain",
+                                     PLOT_GREEDY ? "Greedy" : "Small", PLOT_SHIFT, size(R.U, 2)))
+    out = joinpath(@__DIR__, "rom_far_plot$(PLOT_TAG).png")
     savefig(plt, out)
     println("\nsaved ", out)
 end

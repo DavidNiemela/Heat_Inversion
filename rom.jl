@@ -44,7 +44,27 @@ function rom_matrices(m, L, U)
 end
 
 """
-    build_rom(m, L, θ_train; tol = 0.0)
+    rom_snapshots(m, L, θ_train)
+
+The offline FOM solves of `build_rom`: snapshots X = (A(c*) + s W)⁻¹ L at every θ* in
+`θ_train` and every s in `svals`, split into real and imaginary parts so that U is real,
+with W⁻¹L in front (the slide's condition B = U Br: the loads lie in the span of U).
+Returns Z = W^½ X with the zero columns (Im X at real s) dropped and unit columns, so
+that every snapshot counts equally in the QR of `build_rom`.
+"""
+function rom_snapshots(m, L, θ_train)
+    X = [m.W \ L]
+    for θ in θ_train, sol in forward_data(L, m.W, m.op(exp.(θ) .- 1))
+        push!(X, real(sol.U), imag(sol.U))
+    end
+    Z = sqrt(m.W) * reduce(hcat, X)
+    Z = Z[:, norm.(eachcol(Z)) .> 0]
+    Z ./= transpose(norm.(eachcol(Z)))
+    return Z
+end
+
+"""
+    build_rom(m, L, θ_train; tol = 0.0, Z = rom_snapshots(m, L, θ_train))
 
 Offline: snapshots X = (A(c*) + s W)⁻¹ L at every training point θ* in `θ_train` and
 every frequency in `svals` (one FOM solve each), a W-orthonormal basis U of them and
@@ -54,20 +74,10 @@ the small matrices (`rom_matrices`). Returns `(; U, H0, Hi, Br, T)`.
 pivoted QR of the snapshots (with the loads projected out) is truncated where
 |Rₖₖ| ≤ tol |R₁₁|, so a larger `tol` gives a smaller basis and a less accurate ROM.
 """
-function build_rom(m, L, θ_train; tol = 0.0)
-    # Snapshots, split into real and imaginary parts so that U is real. W⁻¹L goes in
-    # too: it is the slide's condition B = U Br (the loads lie in the span of U).
-    X = [m.W \ L]
-    for θ in θ_train, sol in forward_data(L, m.W, m.op(exp.(θ) .- 1))
-        push!(X, real(sol.U), imag(sol.U))
-    end
-
-    # W-orthonormal basis, Uᵀ W U = I, so that Uᵀ (A + sW) U = H + sI as on the slide:
-    # orthonormalise W^½ X by a QR
+function build_rom(m, L, θ_train; tol = 0.0, Z = rom_snapshots(m, L, θ_train))
+    # Z: the scaled snapshots (rom_snapshots); pass them in to compress the same
+    # snapshots with several tolerances without new FOM solves
     sqW = sqrt(m.W)                               # W is diagonal
-    Z = sqW * reduce(hcat, X)
-    Z = Z[:, norm.(eachcol(Z)) .> 0]              # drop the zero imaginary parts (real s)
-    Z ./= transpose(norm.(eachcol(Z)))            # unit columns: every snapshot counts equally
     if tol == 0
         Q = Matrix(qr(Z).Q)                       # all snapshots
     else
