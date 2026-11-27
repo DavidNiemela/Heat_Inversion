@@ -8,19 +8,33 @@
 #      L0: the FOM,                Φ = Σ_ℓ Σ_{j≤l} |d_ℓ,jl - F_jl(s_ℓ; θ)|² / σ_ℓ²
 #      L1: the ROM, error ignored, the same with F₁ for F
 #      L2: the ROM + its error,    Φ = Σ_ℓ Σ_{j≤l} [ |d_ℓ,jl - F₁,jl|² / v_ℓ + log(π v_ℓ) ],
-#                                  v_ℓ(θ) = σ_ℓ² + γ η_ℓ(θ)²
-#  with η the Gauss–Radau error estimate of the ROM (rom.jl). The ROM is grown by the
-#  greedy Algorithm 1 until η ≤ τσ on a training set (ROM_BUILD = :greedy), or built
-#  from fixed training points (ROM_BUILD = :training).
+#                                  v_ℓ(θ) = σ_ℓ² + γ_ℓ η_ℓ(θ)²
+#  with η the Gauss–Radau error estimate of the ROM (rom.jl) and γ_ℓ one factor per
+#  frequency (§4b). The ROM is grown by the greedy Algorithm 1 until η ≤ τσ on a training
+#  set (ROM_BUILD = :greedy), or built from fixed training points (ROM_BUILD = :training).
 #
 #  Sampler: random-walk Metropolis, with the proposal covariance from the Laplace
 #  approximation at the MAP of its own model. L0 and L1 use Gauss–Newton (their
-#  objective is a sum of squares); L2 has θ-dependent variances v_ℓ(θ) and a log(π v) term,
-#  so its MAP and Laplace covariance come from Newton's method with central finite
-#  differences (map_laplace_newton), started at the ROM's MAP and at the prior mean.
+#  objective is a sum of squares), both started at the prior mean; L2 has θ-dependent
+#  variances v_ℓ(θ) and a log(π v) term, so its MAP and Laplace covariance come from
+#  Newton's method with central finite differences (map_laplace_newton), started at the
+#  prior mean.
 #
-#  This is mcmc_inversion.jl with the L2 MAP added; it keeps its results apart in
-#  results/mcmc_inversion0.jls and writes mcmc_inversion0.png.
+#  Differences from mcmc_inversion.jl:
+#    - γ_ℓ per frequency (GAMMA_MODE): :fixed is GAMMA at every frequency, as there;
+#      :calibrated sets γ_ℓ = mean |F - F₁|² / mean η_ℓ² from N_CAL FOM solves (around
+#      the L1 MAP, CAL_REGION = :laplace, or prior draws, :prior) and checks it on N_CAL
+#      other points (§4b).
+#    - L2 MAP: saddle-free Newton (|eigenvalues| of the Hessian where it is not positive
+#      definite) with backtracking, from a list of starts keeping the best (here only the
+#      prior mean); h = 1e-3, with the Laplace sd also from h/4 as a check; a Hessian at
+#      the MAP that is not positive definite gives a warning and its positive part, not an
+#      error. mcmc_inversion.jl: damped Newton from the L1 MAP, h = 1e-4.
+#    - L0 Gauss–Newton starts at the prior mean, not at the L1 MAP, so L0 uses nothing
+#      from the ROM.
+#    - The L2 Laplace curve is magenta; the MAP table prints the truth.
+#    - Results apart in results/mcmc_inversion0.jls, with the calibration settings in the
+#      cache key and γ_ℓ and its check saved; the plot goes to mcmc_inversion0.png.
 #
 #  Run from this folder:   julia -t auto --project=. mcmc_inversion0.jl
 #  Needs the truth data written by fom_inversion.jl.
