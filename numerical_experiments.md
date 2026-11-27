@@ -85,7 +85,32 @@ so any deviation of L2 γ=1 comes from the overestimating η.
 - Script for 2a and 2b: `rom_l1l2.jl` (env `L1L2_ROMS`, default `cross:3e-2,cross:1e-1,greedy:0.1,greedy:3`)
   → `rom_l1l2.png` (one row per ROM, 2D marginals, 90 % ellipses against L0)
 
-### Metrics for 2a and 2b
+### 2c. Cost and sampling region of the calibration
+Per data set, the calibration costs M FOM evaluations = 8M single-frequency solves (M = 100: ≈ 22 s).
+That is ≈ 200× cheaper than FOM MCMC (20 000 steps ≈ 73 min), but more FOM work than building the
+ROM (cross: 56 solves; greedy: 14 solves).
+
+The effectivity err/η is not constant in θ: it is small near the training snapshots and grows away from them.
+γ_ℓ must therefore be measured where the L2 posterior lives. Observed so far: offline calibration around the
+training centre gives γ ≈ 100× too small (L2 ≈ L1); L1's MAP ± 3 Laplace sd works;
+re-calibrating on L2 draws changes γ by up to 2.8× for the small ROM.
+
+Study on the cross ROM trained 0.6 away (L1 clearly biased), against L0:
+
+- *region* (M = 100): offline around the training centre; L1 MAP + k·Laplace with k = 1, 3, 8;
+  two-stage (re-calibrated on L2 draws, cost 2M);
+- *number of points*: k = 3 with M = 5, 10, 20, 50 (3 random subsets each);
+- *selected frequencies*: FOM solves only where η_ℓ(θ_MAP) ≥ 0.1σ_ℓ (γ only matters where γη² ≳ σ²);
+- *baseline*: the same M FOM evaluations used as snapshots instead (ROM enriched with the
+  calibration points, then L1). This is the fair competitor of calibrated L2.
+
+Possible follow-up without per-device FOM solves: fit err ≈ a_ℓ η^{b_ℓ} offline over a broad region
+(e.g. on the `rom_effectivity.jls` scatter data); b ≠ 1 would explain why a constant ratio fitted at the
+training centre fails.
+
+- Script: `rom_calibration.jl` → `rom_calibration.png` (offset and largest |z| against FOM solves spent)
+
+### Metrics for 2a, 2b and 2c
 Mean offset and sd ratio against L0, z of the truth, 90 % coverage. Preferably over several
 noise draws.
 
