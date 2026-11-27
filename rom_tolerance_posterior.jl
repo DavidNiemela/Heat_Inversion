@@ -11,15 +11,17 @@
 #  Figure: 1D marginals and 2D marginals (90 % ellipses of each L1 chain) against L0's samples.
 #
 #  Run from this folder:   julia -t auto --project=. rom_tolerance_posterior.jl
-#  Env: TOLPOST_N (chain length, default 40000), TOLPOST_TOLS (default "1e-1,3e-2,1e-2,1e-3,0").
+#  Env: TOLPOST_N (chain length, default 40000), TOLPOST_TOLS (default "1e-1,3e-2,1e-2,1e-3,1e-4").
 # =============================================================================
 
 ENV["ROM_FAR"] = "none"
 include("rom_far.jl")      # far_setup, far_map, far_rwm, F_fom, Fjac_rom, FAR_ENTRIES
 using Plots
+BLAS.set_num_threads(1)     # small n × n ROM systems: a threaded BLAS only adds overhead (and chains may run on threads)
 
 const TP_N = parse(Int, get(ENV, "TOLPOST_N", "40000"))
-const TP_TOLS = parse.(Float64, split(get(ENV, "TOLPOST_TOLS", "1e-1,3e-2,1e-2,1e-3,0"), ","))
+# (not tol = 0: n ≈ 450, one ROM evaluation costs about as much as a FOM evaluation)
+const TP_TOLS = parse.(Float64, split(get(ENV, "TOLPOST_TOLS", "1e-1,3e-2,1e-2,1e-3,1e-4"), ","))
 
 function tol_posterior()
     S = far_setup(); rn = S.rn

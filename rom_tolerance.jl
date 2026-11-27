@@ -12,6 +12,9 @@
 #      (F₁ only, as in L1; F₁ and η, as in L2), and the offline work (snapshot solves +
 #      compression), with the speed-up t_FOM / t_ROM and the break-even number of
 #      evaluations offline / (t_FOM - t_ROM). Greedy ROMs (τ = 0.6, 0.1) for reference.
+#  1a' behaviour of η: the effectivity η / ‖F - F₁‖ per frequency (median over the test set)
+#      against n (along the greedy, recorded at every step, and along the tol sweep) and
+#      against the frequency ω; η and the true error against ω (rom_tolerance_eta.png).
 #  Errors are in units of the noise level σ_ℓ = ε max|F_true(s_ℓ)| of mcmc_inversion.jl.
 #
 #  Run from this folder, on an otherwise idle machine (the timings):
@@ -71,9 +74,28 @@ function compute()
         err = [opnorm(F[k][ℓ] - est[k].F1[ℓ]) / σ_noise[ℓ] for k in K, ℓ in ℓs]
         rel = [opnorm(F[k][ℓ] - est[k].F1[ℓ]) / opnorm(F[k][ℓ]) for k in K, ℓ in ℓs]
         η = [est[k].η[ℓ] / σ_noise[ℓ] for k in K, ℓ in ℓs]
-        t_L1 = time_per_eval(θ -> [rom_data(R, θ, s)[1] for s in svals], θs)
-        t_L2 = time_per_eval(θ -> rom_estimate(R, θ), θs)
+        # ROM timings with one BLAS thread: for n ≳ 100 a threaded BLAS spends more time
+        # starting threads than solving the small n × n systems
+        # (for the large uncompressed ROMs, n > 300, threaded BLAS pays off: keep it, and time on 5 points)
+        n = size(R.U, 2)
+        nb = BLAS.get_num_threads(); BLAS.set_num_threads(n > 300 ? nb : 1)
+        θt = n > 300 ? θs[1:5] : θs
+        t_L1 = time_per_eval(θ -> [rom_data(R, θ, s)[1] for s in svals], θt)
+        t_L2 = time_per_eval(θ -> rom_estimate(R, θ), θt)
+        BLAS.set_num_threads(nb)
         return (; n = size(R.U, 2), err, rel, η, t_L1, t_L2)
+    end
+    # effectivity η/err at every greedy step (callback of greedy_rom), per frequency over the test set
+    t_cb = Ref(0.0)
+    function effectivity(R)
+        t = @elapsed begin
+            est = [rom_estimate(R, θ) for θ in θs]
+            ratio = [est[k].η[ℓ] / opnorm(F[k][ℓ] - est[k].F1[ℓ]) for k in 1:N_TEST, ℓ in eachindex(svals)]
+            err = [opnorm(F[k][ℓ] - est[k].F1[ℓ]) / σ_noise[ℓ] for k in 1:N_TEST, ℓ in eachindex(svals)]
+            η = [est[k].η[ℓ] / σ_noise[ℓ] for k in 1:N_TEST, ℓ in eachindex(svals)]
+        end
+        t_cb[] += t
+        return (; n = size(R.U, 2), err, η, ratio)
     end
 
     build_rom(m, L, TRAIN[1].θs[1:1]; tol = 1e-2)    # warm-up (compilation)
@@ -91,8 +113,13 @@ function compute()
         rngΞ = Xoshiro(XI_SEED)
         Ξ = [[μ .+ σ_prior .* randn(rngΞ, 3) for _ in 1:N_TRAIN];
              vec([μ .+ 3.5 .* σ_prior .* [a, b, c] for a in (-1, 1), b in (-1, 1), c in (-1, 1)])]
-        t = @elapsed ((R, hist) = greedy_rom(m, L, Ξ, τ .* σ_noise; verbose = false))
-        (; τ, t_off = t, solves = length(hist) - 1, evaluate(R)...)
+        # the smallest τ records the effectivity at every step (the larger τ are prefixes of
+        # the same sequence); the callback's time is not part of the offline cost
+        cb = τ == minimum(TAUS) ? effectivity : nothing
+        t_cb[] = 0.0
+        t = @elapsed ((R, hist) = greedy_rom(m, L, Ξ, τ .* σ_noise; verbose = false, callback = cb))
+        (; τ, t_off = t - t_cb[], solves = length(hist) - 1, hist = cb === nothing ? nothing : [e.info for e in hist],
+         evaluate(R)...)
     end
     return (; θs, t_fom, t_fom_serial, nthreads = Threads.nthreads(), nongreedy, greedy)
 end
@@ -124,6 +151,69 @@ function report(R)
         row(@sprintf("τ=%.1f", r.τ), r)
         @printf("           (%d single-frequency FOM solves)\n", r.solves)
     end
+
+    # effectivity of η, per frequency: median over the test set of η / ‖F - F₁‖
+    println("\nEffectivity η/‖F - F₁‖ (median over the test set) per frequency, ω = ", join([@sprintf("%.3g", imag(s)) for s in svals], ", "))
+    eff(r) = join([@sprintf("%9.1f", median(r.η[:, ℓ] ./ r.err[:, ℓ])) for ℓ in eachindex(svals)], " ")
+    for g in R.nongreedy
+        println("  ", g.name)
+        for r in g.roms
+            @printf("    tol %-6.0e n = %4d  %s\n", r.tol, r.n, eff(r))
+        end
+    end
+    println("  greedy")
+    for r in R.greedy
+        @printf("    τ = %-5.1f n = %4d  %s\n", r.τ, r.n, eff(r))
+    end
+end
+
+# η against the basis size n and against the frequency ω
+function plot_eta(R)
+    ramp = cgrad(["#9ec5f0", "#08306b"])
+    ω = imag.(svals); nℓ = length(svals)
+    fcol(ℓ) = ramp[(ℓ - 1) / (nℓ - 1)]
+    med(A) = vec(median(A, dims = 1))
+    flab(ℓ) = @sprintf("ω = %.3g", ω[ℓ])
+    common = (yscale = :log10, framestyle = :box, gridalpha = 0.15, titlefontsize = 10, legendfontsize = 7)
+
+    gh = R.greedy[findfirst(r -> r.hist !== nothing, R.greedy)].hist
+    pa = plot(; xlabel = "basis size n", ylabel = "η / ‖F - F₁‖ (median over test set)", legend = :topleft,
+              title = "(a) effectivity along the greedy (τ = $(minimum(TAUS)))", common...)
+    for ℓ in 1:nℓ
+        plot!(pa, [e.n for e in gh], [median(e.ratio[:, ℓ]) for e in gh], color = fcol(ℓ), lw = 2, label = flab(ℓ))
+    end
+    hline!(pa, [1.0], color = :black, lw = 1, ls = :dot, label = "η = error")
+
+    cr = R.nongreedy[1]
+    pb = plot(; xlabel = "basis size n", ylabel = "η / ‖F - F₁‖ (median over test set)", legend = false,
+              title = "(b) effectivity, non-greedy $(cr.name), tol 1e-1 … 0", common...)
+    for ℓ in 1:nℓ
+        plot!(pb, [r.n for r in cr.roms], [median(r.η[:, ℓ] ./ r.err[:, ℓ]) for r in cr.roms], color = fcol(ℓ), lw = 2,
+              marker = :circle, ms = 3, msw = 0)
+    end
+    hline!(pb, [1.0], color = :black, lw = 1, ls = :dot)
+    xlims!(pb, (0, maximum(r.n for r in cr.roms if r.tol > 0) * 1.05))   # tol = 0 (n in the hundreds) off the axis
+
+    # selected ROMs against ω: η (dashed) and the true error (solid), and their ratio
+    sel = [(r, "cross, tol $(r.tol), n = $(r.n)") for r in cr.roms if r.tol in (1e-1, 1e-3, 1e-5)]
+    append!(sel, [(r, "greedy, τ = $(r.τ), n = $(r.n)") for r in R.greedy])
+    scol = cgrad(["#f2b591", "#7a2e0b"])
+    sc(k) = scol[(k - 1) / max(1, length(sel) - 1)]
+    pc = plot(; xscale = :log10, xlabel = "frequency ω", ylabel = "η / ‖F - F₁‖ (median over test set)", legend = :topright,
+              title = "(c) effectivity against frequency", common...)
+    pd = plot(; xscale = :log10, xlabel = "frequency ω", ylabel = "median over test set, in σ_ℓ", legend = :bottomleft,
+              title = "(d) η (dashed) and true error ‖F - F₁‖ (solid) against frequency", common...)
+    for (k, (r, lab)) in enumerate(sel)
+        plot!(pc, ω, [median(r.η[:, ℓ] ./ r.err[:, ℓ]) for ℓ in 1:nℓ], color = sc(k), lw = 2, marker = :circle, ms = 3, msw = 0,
+              label = lab)
+        plot!(pd, ω, med(r.err), color = sc(k), lw = 2, label = lab)
+        plot!(pd, ω, med(r.η), color = sc(k), lw = 2, ls = :dash, label = "")
+    end
+    hline!(pc, [1.0], color = :black, lw = 1, ls = :dot, label = "")
+    hline!(pd, [1.0], color = "#8a8984", lw = 1, ls = :dot, label = "noise level σ")
+    fig = plot(pa, pb, pc, pd, layout = (2, 2), size = (1400, 1000), left_margin = 6Plots.mm, bottom_margin = 5Plots.mm)
+    savefig(fig, joinpath(@__DIR__, "rom_tolerance_eta.png"))
+    println("Saved rom_tolerance_eta.png")
 end
 
 function plot_tolerance(R)
@@ -172,7 +262,7 @@ end
 const RESULTS_FILE = joinpath(@__DIR__, "results", "rom_tolerance.jls")
 settings = (; FOM, a_heater, svals, c_true, ε, μ, σ_prior, TOLS, TRAIN, TAUS, N_TRAIN, XI_SEED, N_TEST, TEST_SEED)
 R = isfile(RESULTS_FILE) && !("--recompute" in ARGS) ? deserialize(RESULTS_FILE) : nothing
-if R !== nothing && R.settings == settings
+if R !== nothing && R.settings == settings && hasproperty(R.greedy[1], :hist)   # (older files: no greedy history)
     println("Loaded the numbers from results/$(basename(RESULTS_FILE)) (computed $(R.computed))")
 else
     R = (; settings, computed = string(now()), compute()...)
@@ -182,3 +272,4 @@ else
 end
 report(R)
 plot_tolerance(R)
+plot_eta(R)

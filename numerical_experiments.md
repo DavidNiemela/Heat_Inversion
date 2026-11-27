@@ -15,6 +15,22 @@ FOM and ROM data, ‖F(s_ℓ) − F₁(s_ℓ)‖₂ / σ_ℓ, averaged (and wors
 
 - Script: `rom_tolerance.jl` → `rom_tolerance.png` (panels a, b)
 
+**Behaviour of η.** Track the effectivity η / ‖F − F₁‖ per frequency (median over the test set):
+
+- against the basis size n: along the greedy (recorded at every step) and along the `tol` sweep;
+- against the frequency ω, for a few ROMs; plot η and the true error against ω.
+
+So far (`rom_effectivity.jls`), η does **not** get tighter as n grows. Both η and the error decrease,
+but their ratio stays the same or grows. At high frequency (ω = 373, 1000), η/err ≈ 2.5–9 at every n.
+At low frequency (ω = 1, 2.7), η/err grows from ≈ 10²–3·10² at n = 4 to 10⁴–5·10⁴.
+The max-over-frequencies curves of `rom_greedy.png` hide this, because they compare η at ω = 1 with the
+error at ω = 1000. Likely cause: the Radau node at a = 0 puts a pole of F̃₂ at s = 0, which dominates
+η at small |s| (possible fix: a = a lower bound of the spectrum, already an option of `rom_estimate`).
+Consequence: γ_ℓ ≈ (err/η)² depends on the frequency and on n, so it must be calibrated per ROM.
+
+- Script: `rom_tolerance.jl` → `rom_tolerance_eta.png` (a: greedy, b: tol sweep, effectivity against n
+  per frequency; c: effectivity against ω; d: η and error against ω)
+
 ### 1b. Computational cost, FOM against ROM
 Wall-clock time of one FOM evaluation (8 frequencies × 4 loads) and of one ROM evaluation
 (F₁ only, as in L1; F₁ and η, as in L2), against n. Offline work counted fairly:
@@ -41,6 +57,28 @@ Expected result: once the ROM space is good enough, L1 reproduces L0 at a small 
 even though the ROM is cheaply built.
 
 - Script: `rom_tolerance_posterior.jl` → `rom_tolerance_posterior.png`
+- Tolerances 1e-1 … 1e-4 (not 0: n ≈ 450, one ROM evaluation then costs about as much as a FOM evaluation).
+
+First results (partial run): ROM error at the FOM MAP, MAP and mean offsets as Mahalanobis length in L0 sd.
+
+| tol | n | err/σ | L1 MAP offset | L1 mean offset | covers truth | chain time |
+|---|---|---|---|---|---|---|
+| 1e-1 | 22 | 6.1 | 4.43 | 4.38 | n n y | 11 s |
+| 3e-2 | 30 | 1.4 | 1.54 | 1.62 | y y y | 13 s |
+| 1e-2 | 35 | 0.18 | 0.32 | 0.47 | y y y | 15 s |
+| 1e-3 | 51 | 0.013 | 0.01 | 0.31 | y y y | 26 s |
+
+40 000 FOM steps would take ≈ 10 000 s. The saved L0 chain has only 900 steps after burn-in, so
+mean offsets of ≈ 0.3 are within its Monte Carlo error.
+
+### Results of 1a/1b (first run)
+1a, cross (7 points): mean error 7.4σ (tol 1e-1, n = 22) → 0.89σ (1e-2, n = 35) → 0.044σ (1e-3, n = 51)
+→ 1.9e-3σ (1e-4, n = 73). The 27-point grid is nearly the same down to tol 1e-3.
+
+1b: FOM evaluation 0.22 s (32 threads, frequencies in parallel), 0.42 s serial; ROM evaluation 0.3–2 ms for
+n ≤ 91, i.e. a speed-up of 100–800. Offline work: 1.7 s (cross) or 7.8 s (grid), so the ROM pays for itself
+after ≈ 8 (cross) or ≈ 35 (grid) evaluations. Greedy build: 17 s (τ = 0.6) and 32 s (τ = 0.1).
+ROM timings for n ≳ 100 were distorted by the threaded BLAS and are being re-measured with one BLAS thread.
 
 ## 2. L1 against L2
 
@@ -76,6 +114,10 @@ Pick two tolerances of the cross ROM around μ: one with the true error below σ
 Run L1, L2 γ=1 and L2 cal for both and compare with L0.
 
 - Caveat: η overestimates the true error, so choose the "above" ROM with the true error also above σ.
+- Chosen from 1a (cross around μ; mean over test set of the largest over ℓ):
+  tol 3e-2 (n = 30, err 3.7σ, η 3300σ: both above),
+  tol 1e-3 (n = 51, err 0.04σ, η 240σ: η above, error below; tests the hypothesis),
+  tol 1e-6 (n = 141, err 1e-5σ, η 0.16σ: both below).
 
 ### 2b. Greedy ROM
 Same comparison with greedy ROMs at τ = 0.1 (η ≪ σ) and τ = 3 (η of a few σ, true error ≪ σ).

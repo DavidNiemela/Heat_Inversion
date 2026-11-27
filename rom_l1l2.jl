@@ -15,15 +15,16 @@
 #  Figure rom_l1l2.png: one row per ROM, 2D marginals with L0's samples and 90 % ellipses.
 #
 #  Run from this folder:   julia -t auto --project=. rom_l1l2.jl
-#  Env: L1L2_ROMS (default "cross:3e-2,cross:1e-1,greedy:0.1,greedy:3"), L1L2_N (default 40000).
+#  Env: L1L2_ROMS (default "cross:3e-2,cross:1e-3,cross:1e-6,greedy:0.1,greedy:3"), L1L2_N (default 40000).
 # =============================================================================
 
 ENV["ROM_FAR"] = "none"
 include("rom_far.jl")      # far_setup, far_map, far_rwm, far_calibrate, F_fom, Fjac_rom, FAR_ENTRIES, FAR_NCAL
 using Plots
+BLAS.set_num_threads(1)     # small n × n ROM systems: a threaded BLAS only adds overhead (and chains may run on threads)
 
 const LL_ROMS = [(kind = Symbol(split(s, ":")[1]), tol = parse(Float64, split(s, ":")[2]))
-                 for s in split(get(ENV, "L1L2_ROMS", "cross:3e-2,cross:1e-1,greedy:0.1,greedy:3"), ",")]
+                 for s in split(get(ENV, "L1L2_ROMS", "cross:3e-2,cross:1e-3,cross:1e-6,greedy:0.1,greedy:3"), ",")]
 const LL_N = parse(Int, get(ENV, "L1L2_N", "40000"))
 
 function make_rom_ll(S, spec)

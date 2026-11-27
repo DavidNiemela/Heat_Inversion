@@ -26,6 +26,7 @@
 ENV["ROM_FAR"] = "none"
 include("rom_far.jl")      # far_setup, far_rom, far_map, far_rwm, far_calibrate, F_fom, Fjac_rom, FAR_*
 using Plots
+BLAS.set_num_threads(1)     # small n × n ROM systems: a threaded BLAS only adds overhead (and chains may run on threads)
 
 const CAL_SHIFT = 0.6
 const CAL_N = parse(Int, get(ENV, "CAL_N", "40000"))
