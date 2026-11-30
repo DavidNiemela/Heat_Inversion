@@ -10,12 +10,15 @@
 #    L2 γ=1     ROM, variance σ² + η²            (uncalibrated: η overestimates the error)
 #    L2 cal     ROM, variance σ² + γ_ℓ η²,  γ_ℓ = mean|F - F₁|² / mean η² on FAR_NCAL FOM
 #               evaluations at L1's MAP ± 3 Laplace sd (per data set, as in rom_far_plot.jl)
-#  against the saved FOM chain L0 (same data, noise, prior; latest run of mcmc_inversion.jl):
+#  against the saved FOM chain L0 (same data, noise, prior; latest run of mcmc_inversion.jl;
+#  for the other noise seeds the FOM Laplace approximation, see far_setup in rom_far.jl):
 #  offset of the mean and sd ratio (in L0 sd), z of the truth, 90 % coverage.
 #  Figure rom_l1l2.png: one row per ROM, 2D marginals with L0's samples and 90 % ellipses.
 #
 #  Run from this folder:   julia -t auto --project=. rom_l1l2.jl
-#  Env: L1L2_ROMS (default "cross:3e-2,cross:1e-3,cross:1e-6,greedy:0.1,greedy:3"), L1L2_N (default 40000).
+#  Env: L1L2_ROMS (default "cross:3e-2,cross:1e-3,cross:1e-6,greedy:0.1,greedy:3"), L1L2_N (default 40000),
+#  NOISE_SEEDS (noise draws, default "512"; e.g. "512:521": one run per data set, seeds other than
+#  512 saved as results/seeds/rom_l1l2_seed<seed>.jls and .png).
 # =============================================================================
 
 ENV["ROM_FAR"] = "none"
@@ -39,8 +42,8 @@ function make_rom_ll(S, spec)
     return R, "greedy, τ = $(spec.tol)"
 end
 
-function l1l2()
-    S = far_setup(); rn = S.rn
+function l1l2(seed = 512)
+    S = far_setup(seed); rn = S.rn
     θ_fom = rn.θ_map_fom
     Ff = F_fom(S, θ_fom)
     logprior(θ) = -0.5 * sum(((θ .- S.μ) ./ S.σ_prior) .^ 2)
@@ -54,8 +57,8 @@ function l1l2()
     cut(ch) = ch[:, ceil(Int, 0.1 * size(ch, 2)) + 1:end]
     ref = cut(rn.chain_fom); mref, sref = vec(mean(ref, dims = 2)), vec(std(ref, dims = 2))
     fmt(v, f) = join([Printf.format(Printf.Format(f), x) for x in v], " ")
-    @printf("reference L0: saved FOM chain (%d steps after burn-in); chains of %d steps; γ_ℓ calibrated on %d FOM evaluations\n",
-            size(ref, 2), LL_N, FAR_NCAL)
+    @printf("noise seed %d; reference L0: %s (%d samples after burn-in); chains of %d steps; γ_ℓ calibrated on %d FOM evaluations\n",
+            seed, S.l0, size(ref, 2), LL_N, FAR_NCAL)
 
     results = []
     for spec in LL_ROMS
@@ -97,7 +100,8 @@ function l1l2()
         flush(stdout)
         push!(results, (; spec, name, n = size(R.U, 2), err, η, γcal, chains))
     end
-    serialize(joinpath(@__DIR__, "results", "rom_l1l2.jls"), (; roms = LL_ROMS, N = LL_N, results, θ_true = S.θ_true))
+    jls = far_out(joinpath(@__DIR__, "results", "rom_l1l2.jls"), seed)
+    serialize(jls, (; roms = LL_ROMS, N = LL_N, results, θ_true = S.θ_true, seed))
 
     # figure: one row per ROM, the three 2D marginals
     cols = Dict("L1" => "#2a78d6", "L2 γ=1" => "#d62a5b", "L2 cal" => "#5b2a86")
@@ -120,8 +124,9 @@ function l1l2()
     end
     plt = plot(panels...; layout = (length(results), 3), size = (1400, 380 * length(results)), margin = 4Plots.mm,
                plot_title = "L1 against L2 (γ = 1 and calibrated γ_ℓ): 90% ellipses against L0")
-    savefig(plt, joinpath(@__DIR__, "rom_l1l2.png"))
-    println("\nsaved rom_l1l2.png, results/rom_l1l2.jls")
+    png = far_out(joinpath(@__DIR__, "rom_l1l2.png"), seed)
+    savefig(plt, png)
+    println("\nsaved ", relpath(png, @__DIR__), ", ", relpath(jls, @__DIR__))
 end
 
-l1l2()
+foreach(l1l2, NOISE_SEEDS)

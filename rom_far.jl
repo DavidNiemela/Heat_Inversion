@@ -11,6 +11,8 @@
 #  error and η), and the MAP of the ROM against that of the FOM, in FOM posterior sd.
 #
 #  Run from this folder:   julia -t auto --project=. rom_far.jl
+#  far_setup(seed) also gives other noise draws of the same noise model (used by rom_l1l2.jl with
+#  env NOISE_SEEDS); this script itself uses the data set of mcmc_inversion.jl (seed 512).
 # =============================================================================
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
@@ -24,13 +26,46 @@ const FAR_ENTRIES = [(j, l) for l in 1:4 for j in 1:l]   # upper triangle j ≤ 
 
 cfun(θ) = exp.(θ) .- 1
 
-function far_setup()
+# Noise seeds of the data sets for scripts that loop over noise draws (env NOISE_SEEDS: "512",
+# "512:521" or "512,515"; 512 is the data set of mcmc_inversion.jl).
+const NOISE_SEEDS = (s = get(ENV, "NOISE_SEEDS", "512");
+                     occursin(":", s) ? collect(range(parse.(Int, split(s, ":"))...)) : parse.(Int, split(s, ",")))
+
+# The data set of noise seed `seed` and its FOM posterior. For the seed of the latest run in
+# results/mcmc_inversion.jls (512): that run, with its saved FOM chain. For another seed: a new
+# noise draw of the same noise model (noisy_data in mcmc_inversion.jl; σ_ℓ = ε max|F_true(s_ℓ)|
+# does not depend on the draw), its FOM MAP and Laplace covariance (Gauss–Newton from μ) and, as
+# L0's samples, 20000 independent draws from that Laplace approximation (there is no FOM chain
+# for these data sets). S.l0 says which reference is used.
+function far_setup(seed = 512)
     m = targets_model(4, 1; method = :projection, basis = :lgl, walls = :robin)
     L = surface_loads(m)
     file = joinpath(@__DIR__, "results", "mcmc_inversion.jls")
     runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(file)...])
     rn = runs[argmax([r.computed for r in runs])]
-    return (; m, L, rn, θ_true = log.(1 .+ c_true), μ = rn.settings.μ, σ_prior = rn.settings.σ_prior)
+    S = (; m, L, rn, θ_true = log.(1 .+ c_true), μ = rn.settings.μ, σ_prior = rn.settings.σ_prior)
+    seed == rn.settings.SEED && return merge(S, (; seed, l0 = "saved FOM chain of mcmc_inversion.jl"))
+    d = far_data(rn, seed)
+    Sd = merge(S, (; rn = (; rn.settings, rn.computed, d, rn.σ)))
+    θ_map, ok, J = far_map(Sd, θ -> Fjac_fom(Sd, θ))
+    ok || @warn "the FOM Gauss–Newton did not converge for noise seed $seed"
+    Σ = inv(2 * (J' * J))
+    chain_fom = θ_map .+ cholesky(Symmetric(Σ)).L * randn(Xoshiro(seed), 3, 20000)
+    l0 = "FOM Laplace approximation (20000 independent draws; no FOM chain for this data set)"
+    return merge(S, (; rn = (; rn.settings, rn.computed, d, rn.σ, θ_map_fom = θ_map, Σ_laplace_fom = Σ, chain_fom), seed, l0))
+end
+
+# noisy data of noise seed `seed`: the draws of noisy_data(d_true, ε, Xoshiro(seed)) in mcmc_inversion.jl
+far_data(rn, seed) = (rng = Xoshiro(seed);
+                      [rn.settings.d_true[ℓ] + rn.σ[ℓ] * (randn(rng, 4, 4) + im * randn(rng, 4, 4)) / √2 for ℓ in eachindex(svals)])
+
+# output file for data set `seed`: the usual path for seed 512, else results/seeds/<name>_seed<seed>.<ext>
+function far_out(file, seed)
+    seed == 512 && return file
+    dir = joinpath(@__DIR__, "results", "seeds")
+    mkpath(dir)
+    base, ext = splitext(basename(file))
+    return joinpath(dir, "$(base)_seed$(seed)$(ext)")
 end
 
 # ROM trained on the cross around `center`
@@ -43,6 +78,8 @@ function far_rom(S, center; tol = FAR_TOL)
 end
 
 F_fom(S, θ) = [sol.F for sol in forward_data(S.L, S.m.W, S.m.op(cfun(θ)))]
+Fjac_fom(S, θ) = [(sol.F, [-transpose(sol.U) * (S.m.Ai[i] * sol.U) for i in 1:3])      # as in mcmc_inversion.jl
+                  for sol in forward_data(S.L, S.m.W, S.m.op(cfun(θ)))]
 Fjac_rom(R, θ) = [rom_data(R, θ, s) for s in svals]
 
 # stacked residual and Jacobian for Gauss–Newton, as in mcmc_inversion.jl (§5)
