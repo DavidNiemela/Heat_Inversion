@@ -13,7 +13,9 @@
 #  Points: θ = μ (a training point) and SW_NTEST prior draws (seed 2, as in open_boundary.jl).
 #
 #  Run from this folder:   julia -t 4 --project=.. omega_sweep.jl [--recompute]
-#  Env: SW_K (default 24), SW_NTEST (default 10), SW_NOMEGA (default 49).
+#  Env: SW_MODEL (open or bounded, default open; bounded: the closed box with Robin walls on all
+#  sides, outputs with the suffix _bounded), SW_K (default 24), SW_NTEST (default 10),
+#  SW_NOMEGA (default 49).
 #  Output: results/omega_sweep.jls (with the FOM data, reused when the settings are unchanged)
 #  and omega_sweep.png in this folder.
 # =============================================================================
@@ -24,28 +26,32 @@ const SW_K      = parse(Int, get(ENV, "SW_K", "24"))
 const SW_NTEST  = parse(Int, get(ENV, "SW_NTEST", "10"))
 const SW_NOMEGA = parse(Int, get(ENV, "SW_NOMEGA", "49"))
 const SW_TOLS   = [1e-3, 0.0]
+const SW_MODEL  = Symbol(get(ENV, "SW_MODEL", "open"))   # :open (geometric extension) or :bounded (Robin walls on all sides)
+SW_MODEL in (:open, :bounded) || error("SW_MODEL must be open or bounded")
+const SW_TAG    = SW_MODEL == :open ? "" : "_bounded"     # output names: omega_sweep[_bounded].png / .jls
 
 ωℓ = imag.(svals)
 ωs = sort(unique([exp10.(range(log10(0.3), log10(3000), length = SW_NOMEGA)); ωℓ]))
 isdata = [any(isapprox(w, v; rtol = 1e-12) for v in ωℓ) for w in ωs]
 
-m = fd_model(open = true, k = SW_K)
+m = SW_MODEL == :open ? fd_model(open = true, k = SW_K) : fd_model(open = false)
+mdesc = SW_MODEL == :open ? @sprintf("open model (k = %d, reach %.2g)", SW_K, sum(m.steps)) : "closed box (Robin walls on all sides)"
 θcross = [[OB_MU]; [OB_MU .+ δ .* (1:3 .== i) for i in 1:3 for δ in (-0.3, 0.3)]]
 Z = rom_snapshots(m, m.L, θcross)                     # one set of snapshots for both tolerances
 roms = [(tol = tol, R = build_rom(m, m.L, θcross; tol, Z)) for tol in SW_TOLS]
 rng = Xoshiro(2)
 θs = [[OB_MU]; [OB_MU .+ OB_SP .* randn(rng, 3) for _ in 1:SW_NTEST]]
-@printf("open model, k = %d (reach %.2g), N = %d; cross ROMs: %s; %d frequencies × %d points\n",
-        SW_K, sum(m.steps), m.N, join([@sprintf("tol %g (n = %d)", r.tol, size(r.R.U, 2)) for r in roms], ", "),
+@printf("%s, N = %d; cross ROMs: %s; %d frequencies × %d points\n",
+        mdesc, m.N, join([@sprintf("tol %g (n = %d)", r.tol, size(r.R.U, 2)) for r in roms], ", "),
         length(ωs), length(θs))
 
 # FOM data at every (θ, ω), threaded over ω; reused from the results file when the settings match
-file = joinpath(@__DIR__, "results", "omega_sweep.jls")
+file = joinpath(@__DIR__, "results", "omega_sweep$(SW_TAG).jls")
 settings = (; k = SW_K, ωs, θs)
 saved = isfile(file) && !("--recompute" in ARGS) ? deserialize(file) : nothing
 if saved !== nothing && hasproperty(saved, :F) && saved.settings == settings
     F = saved.F
-    println("FOM data loaded from results/omega_sweep.jls")
+    println("FOM data loaded from results/", basename(file))
 else
     t0 = time()
     F = map(θs) do θ
@@ -117,6 +123,6 @@ for (i, o) in enumerate(out)
     push!(panels, pc)
 end
 plt = plot(panels...; layout = (length(out), 3), size = (1600, 470 * length(out)), margin = 5Plots.mm,
-           plot_title = @sprintf("Error and η along ω: open model (k = %d), cross ROM around μ", SW_K))
-savefig(plt, joinpath(@__DIR__, "omega_sweep.png"))
-println("\nsaved omega_sweep.png, results/omega_sweep.jls")
+           plot_title = "Error and η along ω: $mdesc, cross ROM around μ")
+savefig(plt, joinpath(@__DIR__, "omega_sweep$(SW_TAG).png"))
+println("\nsaved omega_sweep$(SW_TAG).png, results/", basename(file))

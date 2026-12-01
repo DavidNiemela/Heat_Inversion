@@ -11,7 +11,8 @@
 #  ends). ROMs: the cross ROM around μ (snapshots at the 8 data frequencies), tol 1e-3 and 0.
 #
 #  Run from this folder:   julia -t 4 --project=.. theta_sweep.jl [--recompute]
-#  Env: TS_K (default 24), TS_DIR (1, 2 or 3, default 1), TS_FREQS (indices into svals,
+#  Env: TS_MODEL (open or bounded, default open; bounded: the closed box with Robin walls on all
+#  sides, outputs with the suffix _bounded), TS_K (default 24), TS_DIR (1, 2 or 3, default 1), TS_FREQS (indices into svals,
 #  default "1,4,8": ω = 1, 19.3, 1000), TS_NT (points on the line, default 81).
 #  Output: results/theta_sweep.jls (with the FOM data, reused when the settings are unchanged)
 #  and theta_sweep.png in this folder.
@@ -24,6 +25,9 @@ const TS_DIR   = parse(Int, get(ENV, "TS_DIR", "1"))
 const TS_FREQS = parse.(Int, split(get(ENV, "TS_FREQS", "1,4,8"), ","))
 const TS_NT    = parse(Int, get(ENV, "TS_NT", "81"))
 const TS_TOLS  = [1e-3, 0.0]
+const TS_MODEL = Symbol(get(ENV, "TS_MODEL", "open"))   # :open (geometric extension) or :bounded (Robin walls on all sides)
+TS_MODEL in (:open, :bounded) || error("TS_MODEL must be open or bounded")
+const TS_TAG   = TS_MODEL == :open ? "" : "_bounded"     # output names: theta_sweep[_bounded].png / .jls
 
 ttrain = [-0.3, 0.0, 0.3]                                   # the training points on the line
 ts = sort(unique([collect(range(-1, 1, length = TS_NT)); ttrain]))
@@ -31,20 +35,21 @@ istrain = [any(isapprox(t, u; atol = 1e-12) for u in ttrain) for t in ts]
 θof(t) = OB_MU .+ t .* (1:3 .== TS_DIR)
 ωsel = imag.(svals[TS_FREQS])
 
-m = fd_model(open = true, k = TS_K)
+m = TS_MODEL == :open ? fd_model(open = true, k = TS_K) : fd_model(open = false)
+mdesc = TS_MODEL == :open ? @sprintf("open model (k = %d)", TS_K) : "closed box (Robin walls on all sides)"
 θcross = [[OB_MU]; [OB_MU .+ δ .* (1:3 .== i) for i in 1:3 for δ in (-0.3, 0.3)]]
 Z = rom_snapshots(m, m.L, θcross)
 roms = [(tol = tol, R = build_rom(m, m.L, θcross; tol, Z)) for tol in TS_TOLS]
-@printf("open model, k = %d, N = %d; line θ = μ + t e%d, %d points; ω = %s; ROMs: %s\n", TS_K, m.N, TS_DIR, length(ts),
+@printf("%s, N = %d; line θ = μ + t e%d, %d points; ω = %s; ROMs: %s\n", mdesc, m.N, TS_DIR, length(ts),
         join([@sprintf("%.3g", w) for w in ωsel], ", "), join([@sprintf("tol %g (n = %d)", r.tol, size(r.R.U, 2)) for r in roms], ", "))
 
 # FOM data at every (t, ω), threaded over t; reused from the results file when the settings match
-file = joinpath(@__DIR__, "results", "theta_sweep.jls")
+file = joinpath(@__DIR__, "results", "theta_sweep$(TS_TAG).jls")
 settings = (; k = TS_K, dir = TS_DIR, ts, ωsel)
 saved = isfile(file) && !("--recompute" in ARGS) ? deserialize(file) : nothing
 if saved !== nothing && hasproperty(saved, :F) && saved.settings == settings
     F = saved.F
-    println("FOM data loaded from results/theta_sweep.jls")
+    println("FOM data loaded from results/", basename(file))
 else
     t0 = time()
     F = Vector{Vector{Matrix{ComplexF64}}}(undef, length(ts))
@@ -99,6 +104,6 @@ for (r, o) in enumerate(out), (j, w) in enumerate(ωsel)
     push!(panels, p)
 end
 plt = plot(panels...; layout = (length(out), length(ωsel)), size = (1600, 470 * length(out)), margin = 5Plots.mm,
-           plot_title = @sprintf("Error and η along θ%d at fixed data frequencies: open model (k = %d), cross ROM around μ", TS_DIR, TS_K))
-savefig(plt, joinpath(@__DIR__, "theta_sweep.png"))
-println("\nsaved theta_sweep.png, results/theta_sweep.jls")
+           plot_title = "Error and η along θ$(TS_DIR) at fixed data frequencies: $mdesc, cross ROM around μ")
+savefig(plt, joinpath(@__DIR__, "theta_sweep$(TS_TAG).png"))
+println("\nsaved theta_sweep$(TS_TAG).png, results/", basename(file))
