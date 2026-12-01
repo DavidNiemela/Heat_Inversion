@@ -13,7 +13,8 @@
 #  Run from this folder:   julia -t auto --project=. heat_snapshots.jl [OUTDIR] [HEATER]
 #  (default OUTDIR figdata, HEATER 1; env SNAP_FREQS, e.g. "1,5,8", picks the frequencies
 #  and SNAP_MODES, e.g. "73,201,329", the basis columns)
-#  The report's Fig. 1 (fig_snap_*.tex) uses the defaults.
+#  The report's Fig. 1 (fig_snap_a/b/c.tex, columns a*) and Fig. 2 (fig_snap_d/e/f.tex, columns b*)
+#  use the defaults.
 # =============================================================================
 
 using LinearAlgebra, Printf, Plots, Statistics
