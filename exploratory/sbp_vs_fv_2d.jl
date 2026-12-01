@@ -2,11 +2,11 @@
 #  2D test of the forward model for the thermal project: SBP-SAT against finite
 #  volumes with arithmetic face averages. The 2D version of sbp_vs_fv_1d.jl.
 #
-#  Run from this folder, for one of three variants:
-#      julia -t auto --project=. sbp_vs_fv_2d.jl            # sharp targets, SBP multiblock
-#      julia -t auto --project=. sbp_vs_fv_2d.jl --single   # sharp targets, SBP single block
-#      julia -t auto --project=. sbp_vs_fv_2d.jl --projection   # sharp, multiblock by projection
-#      julia -t auto --project=. sbp_vs_fv_2d.jl --smooth   # smooth targets, SBP single block
+#  Run from the repository root, for one of three variants:
+#      julia -t auto --project=. exploratory/sbp_vs_fv_2d.jl            # sharp targets, SBP multiblock
+#      julia -t auto --project=. exploratory/sbp_vs_fv_2d.jl --single   # sharp targets, SBP single block
+#      julia -t auto --project=. exploratory/sbp_vs_fv_2d.jl --projection   # sharp, multiblock by projection
+#      julia -t auto --project=. exploratory/sbp_vs_fv_2d.jl --smooth   # smooth targets, SBP single block
 #  For the multiblock layout, --lgl uses Legendre–Gauss–Lobatto spectral elements
 #  (degree 2, 4 and 8) instead of the finite-difference SBP operators (order 2, 4
 #  and 6), and combines with --projection.
@@ -81,7 +81,7 @@ using LinearAlgebra
 using Printf
 using Serialization
 using SparseArrays
-include("forward2d.jl")              # k0, heaters, svals, the test problem, multiblock, the solves
+include(joinpath(@__DIR__, "..", "forward2d.jl"))              # k0, heaters, svals, the test problem, multiblock, the solves
 
 MAKE_PLOTS && using Plots
 
@@ -247,7 +247,7 @@ end
 # -----------------------------------------------------------------------------
 const NAME = "sbp_vs_fv_2d" * (PROFILE == :smooth ? "_smooth" : LAYOUT == :single ? "_single" : "") *
              (BASIS == :lgl ? "_lgl" : "") * (METHOD == :projection ? "_projection" : "")
-const RESULTS_DIR = joinpath(@__DIR__, "results")
+const RESULTS_DIR = joinpath(@__DIR__, "..", "results")
 const RESULTS_FILE = joinpath(RESULTS_DIR, NAME * "_results.jls")
 const REF_FILE = joinpath(RESULTS_DIR, "sbp_vs_fv_2d_reference_$PROFILE.jls")
 const r_tests = (4, 6, 8, 12, 16)

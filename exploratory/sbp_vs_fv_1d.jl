@@ -2,8 +2,8 @@
 #  1D test of the forward model for the thermal project: SBP-SAT with blocks
 #  aligned with the target, against finite volumes with arithmetic face averages.
 #
-#  Run from this folder:
-#      julia --project=. sbp_vs_fv_1d.jl
+#  Run from the repository root:
+#      julia --project=. exploratory/sbp_vs_fv_1d.jl
 # =============================================================================
 #
 #  Problem (the 1D version of the slides' forward model, in the frequency domain):
@@ -53,7 +53,7 @@ const MAKE_PLOTS = true   # set to false to skip loading Plots
 using LinearAlgebra
 using Printf
 using SparseArrays
-include("sbp_operators.jl")           # sbp_block
+include(joinpath(@__DIR__, "..", "sbp_operators.jl"))           # sbp_block
 
 MAKE_PLOTS && using Plots
 

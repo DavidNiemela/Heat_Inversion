@@ -1,14 +1,14 @@
 # =============================================================================
-#  Parametric Galerkin ROM (slide 9), shared by rom_inversion.jl and mcmc_inversion.jl.
+#  Parametric Galerkin ROM and its error estimate, shared by all the scripts (report Section 3).
 #
 #      FOM:  F(s; c)  = Lᵀ (A(c) + s W)⁻¹ L        N unknowns
 #      ROM:  F₁(s; c) = Brᵀ (H(c) + s I)⁻¹ Br      n unknowns
 #
 #  with A(c) = A₀ + Σᵢ cᵢ Aᵢ,  H(c) = H₀ + Σᵢ cᵢ Hᵢ,  Hᵢ = Uᵀ Aᵢ U,  Br = Uᵀ L.
-#  L are the heater loads (the slide's B), W the diagonal mass matrix of the grid.
+#  L are the heater loads, W the diagonal mass matrix of the grid.
 #  Include forward2d.jl (forward_data, solve_shifted, svals) before this file.
 #
-#  Error estimate (slides 10–11): the ROM is the first block Lanczos step started with
+#  Error estimate (report Section 3.2): the ROM is the first block Lanczos step started with
 #  U, so F₁ is a block Gauss rule; the Gauss–Radau extension F̃₂ (node at 0) needs only
 #  the residual block, and η(s; c) = ‖F̃₂ - F₁‖₂ estimates ‖F - F₁‖₂ without a FOM
 #  solve. Everything is in the W inner product, i.e. in the scaled variables
@@ -48,7 +48,7 @@ end
 
 The offline FOM solves of `build_rom`: snapshots X = (A(c*) + s W)⁻¹ L at every θ* in
 `θ_train` and every s in `svals`, split into real and imaginary parts so that U is real,
-with W⁻¹L in front (the slide's condition B = U Br: the loads lie in the span of U).
+with W⁻¹L in front (so that the loads lie in the span of U).
 Returns Z = W^½ X with the zero columns (Im X at real s) dropped and unit columns, so
 that every snapshot counts equally in the QR of `build_rom`.
 """
@@ -106,7 +106,7 @@ ROM data F₁ = Brᵀ (H + sI)⁻¹ Br, the Gauss–Radau data
     F̃₂ = [Br; 0]ᵀ ([H  Βᵀ; Β  aI + Β (H - aI)⁻¹ Βᵀ] + sI)⁻¹ [Br; 0],
 and the error estimate η = ‖F̃₂ - F₁‖₂. Β(c) is the next block of block Lanczos,
 R̃(c) = Q̂ Σ cᵢ Tᵢ = (Q̂ Q_c) Β with Σ cᵢ Tᵢ = Q_c Β a small QR. The 2n × 2n matrix has
-the eigenvalue a n times (the Radau node): a = 0 as on the slides (then F̃₂ has a pole
+the eigenvalue a n times (the Radau node): a = 0 as in the report (then F̃₂ has a pole
 at s = 0), or any lower bound of the spectrum of W⁻¹A(c), e.g. min(1, minᵢ e^θᵢ) ·
 λ_min(W⁻¹A₀). Both rules are evaluated through the eigendecompositions of the real
 symmetric H and H₂, once per θ for all s. Returns `(; F1, F2, η)`, vectors over `s`.

@@ -4,12 +4,12 @@
 #  third is fixed at its nominal value. The error is ‖F₁ − F‖ / ‖F‖ between the ROM and
 #  the FOM data (4×4 matrices). One FOM solve per grid point: NG² · 3 solves.
 #
-#  Run from this folder:   julia -t auto --project=. rom_error_slices.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_error_slices.jl
 # =============================================================================
 
 using LinearAlgebra, SparseArrays, Printf, Plots
-include("forward2d.jl")   # model, heaters, svals, solve_shifted
-include("rom.jl")         # build_rom, rom_data
+include(joinpath(@__DIR__, "..", "forward2d.jl"))   # model, heaters, svals, solve_shifted
+include(joinpath(@__DIR__, "..", "rom.jl"))         # build_rom, rom_data
 
 const FREQ = 3            # index into svals: s = svals[FREQ]
 const TOL  = 1e-8         # tolerance of the ROM basis (0 keeps every snapshot)

@@ -6,12 +6,12 @@
 #  MAP and the truth. Axes are shared down each column, so the three models compare directly.
 #
 #  Loads the latest run saved in results/mcmc_inversion.jls (no sampling here).
-#  Run from this folder:   julia --project=. plot_posterior_2d.jl
-#  or in the REPL:         include("plot_posterior_2d.jl")
+#  Run from the repository root:   julia --project=. exploratory/plot_posterior_2d.jl
+#  or in the REPL:         include("exploratory/plot_posterior_2d.jl")
 # =============================================================================
 
 using LinearAlgebra, Serialization, Statistics, Printf, Plots
-include("forward2d.jl")   # c_true
+include(joinpath(@__DIR__, "..", "forward2d.jl"))   # c_true
 
 const BURN_FRACTION = 0.1   # first part of every chain dropped as burn-in
 
@@ -24,7 +24,7 @@ function credible_ellipse(m, Σ, i, j; level = 0.9)
 end
 
 function posterior_2d()
-    file = joinpath(@__DIR__, "results", "mcmc_inversion.jls")
+    file = joinpath(@__DIR__, "..", "results", "mcmc_inversion.jls")
     runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(file)...])
     isempty(runs) && error("no run with the three chains in $file: run mcmc_inversion.jl first")
     rn = runs[argmax([r.computed for r in runs])]

@@ -1,5 +1,5 @@
 # =============================================================================
-#  Experiment 1c: the ROM posterior (L1) against the FOM posterior (L0) as the ROM improves.
+#  Report Section 4.4: the ROM posterior (L1) against the FOM posterior (L0) as the ROM improves.
 #
 #  The cheap non-greedy ROM of rom_tolerance.jl: snapshots at the 7-point cross μ ± 0.3 eᵢ
 #  around the prior mean (7 FOM evaluations, no knowledge of the truth), compressed with

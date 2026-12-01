@@ -1,5 +1,5 @@
 # =============================================================================
-#  Deterministic ROM inversion, following slide 9 (parametric Galerkin ROM).
+#  Deterministic ROM inversion with the parametric Galerkin ROM of rom.jl.
 #
 #  Same problem as fom_inversion.jl, but Gauss–Newton runs on a
 #  small reduced-order model (ROM) instead of the full model (FOM):
@@ -8,7 +8,7 @@
 #      ROM:  F₁(s; c) = Brᵀ (H(c) + s I)⁻¹ Br      n = a few hundred unknowns
 #
 #  with A(c) = A₀ + Σᵢ cᵢ Aᵢ,  H(c) = H₀ + Σᵢ cᵢ Hᵢ,  Hᵢ = Uᵀ Aᵢ U,  Br = Uᵀ L.
-#  L are the heater loads (the slide's B), W the diagonal mass matrix of the grid.
+#  L are the heater loads, W the diagonal mass matrix of the grid.
 #
 #  Run from this folder:   julia -t auto --project=. rom_inversion.jl
 #  Needs the truth data written by fom_inversion.jl.

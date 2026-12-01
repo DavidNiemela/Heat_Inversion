@@ -1,5 +1,5 @@
 # =============================================================================
-#  Bayesian inversion by MCMC (slides 5, 6, 12 and 13): noisy data, the manufacturing
+#  Bayesian inversion by MCMC (report Sections 2.2, 3.4, 3.6): noisy data, the manufacturing
 #  prior, and the posterior sampled with three likelihoods.
 #
 #      data       d_ℓ = F_true(s_ℓ) + e_ℓ,   e_ℓ,jl ~ CN(0, σ_ℓ²),   σ_ℓ = ε max_jl |F_true(s_ℓ)|

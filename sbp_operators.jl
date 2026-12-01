@@ -1,5 +1,5 @@
 # =============================================================================
-#  One SBP block in 1D, shared by sbp_vs_fv_1d.jl and sbp_vs_fv_2d.jl (and a
+#  One SBP block in 1D, used by forward2d.jl and exploratory/sbp_vs_fv_*.jl (and a
 #  Legendre–Gauss–Lobatto spectral element in the same form, lgl_block): the
 #  second-derivative operator of Mattsson & Nordström (2004), and its variable-
 #  coefficient version (Mattsson 2012) further down, in symmetric form,

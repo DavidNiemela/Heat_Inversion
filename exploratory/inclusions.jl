@@ -5,9 +5,9 @@
 #  disk) with its own conductivity k_i = k0 (1 + c_i). No simulations here; only
 #  the samples and a plot of four of them.
 #
-#  Run from this folder (a new random set every run, or a fixed one with --seed):
-#      julia --project=. inclusions.jl
-#      julia --project=. inclusions.jl --seed 1234
+#  Run from the repository root (a new random set every run, or a fixed one with --seed):
+#      julia --project=. exploratory/inclusions.jl
+#      julia --project=. exploratory/inclusions.jl --seed 1234
 #  Saves inclusions.png. Including this file defines the functions without plotting.
 # =============================================================================
 #

@@ -3,13 +3,13 @@
 #  its size, W-orthonormality (UᵀWU = I), whether the loads lie in span(U),
 #  and the first basis vectors.
 #
-#  Run from this folder:   julia -t auto --project=. check_rom_basis.jl
-#  or from the REPL:       include("check_rom_basis.jl")
+#  Run from the repository root:   julia -t auto --project=. exploratory/check_rom_basis.jl
+#  or from the REPL:       include("exploratory/check_rom_basis.jl")
 # =============================================================================
 
 using LinearAlgebra, Printf, SparseArrays
-include("forward2d.jl")   # model, heaters, svals, forward_data
-include("rom.jl")         # build_rom, rom_data
+include(joinpath(@__DIR__, "..", "forward2d.jl"))   # model, heaters, svals, forward_data
+include(joinpath(@__DIR__, "..", "rom.jl"))         # build_rom, rom_data
 
 const MAKE_PLOTS = true   # set to false to skip loading Plots
 MAKE_PLOTS && using Plots

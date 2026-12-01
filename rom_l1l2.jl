@@ -1,5 +1,5 @@
 # =============================================================================
-#  Experiment 2: L1 against L2, with γ uncalibrated (γ = 1: η taken at face value) and
+#  Report Section 4.5: L1 against L2, with γ uncalibrated (γ = 1: η taken at face value) and
 #  with γ_ℓ calibrated, for ROMs whose η sits below and above the noise level.
 #
 #    2a  non-greedy ROM: the 7-point cross μ ± 0.3 eᵢ around the prior mean, at tolerances tol
@@ -9,7 +9,7 @@
 #    L1         ROM, variance σ²
 #    L2 γ=1     ROM, variance σ² + η²            (uncalibrated: η overestimates the error)
 #    L2 cal     ROM, variance σ² + γ_ℓ η²,  γ_ℓ = mean|F - F₁|² / mean η² on FAR_NCAL FOM
-#               evaluations at L1's MAP ± 3 Laplace sd (per data set, as in rom_far_plot.jl)
+#               evaluations at L1's MAP ± 3 Laplace sd (per data set, as in exploratory/rom_far_plot.jl)
 #  against the saved FOM chain L0 (same data, noise, prior; latest run of mcmc_inversion.jl;
 #  for the other noise seeds the FOM Laplace approximation, see far_setup in rom_far.jl):
 #  offset of the mean and sd ratio (in L0 sd), z of the truth, 90 % coverage.

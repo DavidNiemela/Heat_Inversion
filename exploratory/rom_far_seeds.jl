@@ -12,12 +12,12 @@
 #  90 % interval; the smallest effective sample size (batch means) of the chains.
 #  Saved: results/rom_far_seeds.jls, rom_far_seeds.png.
 #
-#  Run from this folder:   julia -t auto --project=. rom_far_seeds.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_far_seeds.jl
 #  Environment: FAR_SEEDS (default 8), FAR_SEEDS_N (default 100000), FAR_SEEDS_SHIFTS ("0.3,0.6").
 # =============================================================================
 
 ENV["ROM_FAR"] = "none"
-include("rom_far.jl")
+include(joinpath(@__DIR__, "..", "rom_far.jl"))
 using Plots
 
 const SEEDS = 1:parse(Int, get(ENV, "FAR_SEEDS", "8"))
@@ -80,7 +80,7 @@ function far_seeds()
         cover = [quantile(ch[i, :], 0.05) ≤ S.θ_true[i] ≤ quantile(ch[i, :], 0.95) for i in 1:3]
         return (; off = (m .- mref) ./ sdref, ratio = s ./ sdref, z = (S.θ_true .- m) ./ s, cover, m, s, ess = minimum(ess_bm(ch[i, :]) for i in 1:3))
     end
-    serialize(joinpath(@__DIR__, "results", "rom_far_seeds.jls"), (; results, θ_true = S.θ_true, mref, sdref))
+    serialize(joinpath(@__DIR__, "..", "results", "rom_far_seeds.jls"), (; results, θ_true = S.θ_true, mref, sdref))
     ms(v) = @sprintf("%+.2f±%.2f", mean(v), std(v))
     for shift in SEEDS_SHIFTS
         out = results[shift]

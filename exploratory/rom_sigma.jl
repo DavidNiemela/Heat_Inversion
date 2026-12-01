@@ -14,11 +14,11 @@
 #    the FOM's MAP against the truth, in FOM sd: when σ is small, the discretization error of
 #    the FOM against the finer truth model becomes visible (not a ROM effect).
 #
-#  Run from this folder:   julia -t auto --project=. rom_sigma.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_sigma.jl
 # =============================================================================
 
 ENV["ROM_FAR"] = "none"            # rom_far.jl: only load its functions, no sweep
-include("rom_far.jl")              # far_setup, far_residual, far_map, F_fom, Fjac_rom, cfun
+include(joinpath(@__DIR__, "..", "rom_far.jl"))              # far_setup, far_residual, far_map, F_fom, Fjac_rom, cfun
 
 const SIGMA_EPS0 = 1e-3            # the noise level the ROM is built for
 const SIGMA_TAU  = 0.6             # greedy tolerance η ≤ τσ, as ROM_TAU in mcmc_inversion.jl
@@ -26,7 +26,7 @@ const SIGMA_EPS  = [1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6]
 
 function sigma_study()
     S0 = far_setup()
-    truth = deserialize(joinpath(@__DIR__, "results", "truth_sharp_robin_top.jls"))
+    truth = deserialize(joinpath(@__DIR__, "..", "results", "truth_sharp_robin_top.jls"))
     d_true = truth.F
     σ_of(ε) = [ε * maximum(abs, F) for F in d_true]
     # the greedy ROM, as make_rom in mcmc_inversion.jl

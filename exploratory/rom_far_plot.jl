@@ -10,11 +10,11 @@
 #  Figures: 1D marginals and 2D marginals (90 % ellipses of each chain) against L0's samples.
 #  Chains and γ_ℓ are saved in results/rom_far_plot.jls.
 #
-#  Run from this folder:   julia -t auto --project=. rom_far_plot.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_far_plot.jl
 # =============================================================================
 
 ENV["ROM_FAR"] = "none"
-include("rom_far.jl")      # far_setup, far_rom, far_map, far_rwm, far_calibrate, F_fom, Fjac_rom, ...
+include(joinpath(@__DIR__, "..", "rom_far.jl"))      # far_setup, far_rom, far_map, far_rwm, far_calibrate, F_fom, Fjac_rom, ...
 using Plots
 
 const PLOT_SHIFT = parse(Float64, get(ENV, "FAR_PLOT_SHIFT", "0.6"))
@@ -75,7 +75,7 @@ function far_plot()
 
     models = [("L0 (FOM)", cut(rn.chain_fom), "#eb6834"), ("L1 (ROM)", cut(ch1), "#2a78d6"),
               ("L2 cal", c2, "#5b2a86"), ("L2 cal (re)", cut(ch3), "#2a9d5b")]
-    serialize(joinpath(@__DIR__, "results", "rom_far_plot$(PLOT_TAG).jls"), (; shift = PLOT_SHIFT, models, γ1, γ2, θ_map, θ_true = S.θ_true))
+    serialize(joinpath(@__DIR__, "..", "results", "rom_far_plot$(PLOT_TAG).jls"), (; shift = PLOT_SHIFT, models, γ1, γ2, θ_map, θ_true = S.θ_true))
 
     # numbers
     ref = models[1][2]; sdref = vec(std(ref, dims = 2)); mref = vec(mean(ref, dims = 2))

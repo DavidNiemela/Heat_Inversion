@@ -13,7 +13,7 @@
 #    - the Löwner bracket F₁ ⪯ F ⪯ F̃₂ at a few real s > 0, where it must hold.
 #  Errors are in units of the noise level σ_ℓ = ε max|F_true(s_ℓ)| of mcmc_inversion.jl.
 #
-#  Run from this folder:   julia -t auto --project=. rom_effectivity.jl [--recompute]
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_effectivity.jl [--recompute]
 #  Results in results/rom_effectivity.jls, the plots in rom_greedy.png (T2) and
 #  rom_effectivity.png (T3).
 # =============================================================================
@@ -22,8 +22,8 @@ const MAKE_PLOTS = true   # set to false to skip loading Plots
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
 using Dates: now
-include("forward2d.jl")   # model, heaters, svals, forward_data, solve_shifted
-include("rom.jl")         # build_rom, greedy_rom, rom_estimate
+include(joinpath(@__DIR__, "..", "forward2d.jl"))   # model, heaters, svals, forward_data, solve_shifted
+include(joinpath(@__DIR__, "..", "rom.jl"))         # build_rom, greedy_rom, rom_estimate
 
 MAKE_PLOTS && using Plots
 
@@ -31,7 +31,7 @@ MAKE_PLOTS && using Plots
 const FOM = (acc = 4, r = 1, method = :projection, basis = :lgl, walls = :robin)
 m = targets_model(FOM.acc, FOM.r; method = FOM.method, basis = FOM.basis, walls = FOM.walls)
 L = surface_loads(m)
-truth_file = joinpath(@__DIR__, "results", "truth_sharp_robin_top.jls")
+truth_file = joinpath(@__DIR__, "..", "results", "truth_sharp_robin_top.jls")
 isfile(truth_file) || error("run fom_inversion.jl first, it writes the truth data to $truth_file")
 truth = deserialize(truth_file)
 get(truth.settings, :a_heater, nothing) == a_heater ||
@@ -190,7 +190,7 @@ end
 # -----------------------------------------------------------------------------
 # Run: load the saved numbers if they match the settings, else compute and save
 # -----------------------------------------------------------------------------
-const RESULTS_FILE = joinpath(@__DIR__, "results", "rom_effectivity.jls")
+const RESULTS_FILE = joinpath(@__DIR__, "..", "results", "rom_effectivity.jls")
 settings = (; FOM, a_heater, svals, c_true, xcuts, ycuts, target_blocks, ε, μ, σ_prior, ROMS, N_TRAIN, XI_SEED, N_TEST, TEST_SEED, S_REAL, N_BRACKET)
 R = isfile(RESULTS_FILE) && !("--recompute" in ARGS) ? deserialize(RESULTS_FILE) : nothing
 if R !== nothing && R.settings == settings && all(r -> hasproperty(r, :history), R.out)   # (older files: no history)

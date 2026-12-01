@@ -93,7 +93,7 @@ Each block (or element) contributes its volume term uᵀ V_b v,
 V_b = H_y ⊗ M_x + M_y ⊗ H_x, and the boundary and interface conditions come from
 `method`:
 
-  - `:sat`: on each side the symmetric SATs of sbp_vs_fv_1d.jl in the normal
+  - `:sat`: on each side the symmetric SATs of exploratory/sbp_vs_fv_1d.jl in the normal
     direction (Dirichlet at the walls, half of the interface terms at an
     interface). The unknowns are the block grid values, with the interface nodes
     duplicated.

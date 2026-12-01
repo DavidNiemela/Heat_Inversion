@@ -1,12 +1,12 @@
 # =============================================================================
-#  Experiment 1: accuracy and cost of the non-greedy ROM against its size.
+#  Report Sections 4.2–4.3: accuracy and cost of the non-greedy ROM against its size.
 #
 #  1a  ROMs from snapshots at fixed training points around the prior mean μ (build_rom),
 #      compressed by a pivoted QR with tolerance tol (a smaller tol keeps more snapshots).
 #      For each tol: the basis size n and the data error ‖F(s_ℓ) - F₁(s_ℓ)‖₂ / σ_ℓ on a
 #      test set of prior draws (mean and worst over the test set of the largest over ℓ),
 #      the relative error ‖F - F₁‖/‖F‖, and η for reference. Two training sets: the
-#      7-point cross μ ± 0.3 eᵢ (as in rom_effectivity.jl) and the 27-point grid
+#      7-point cross μ ± 0.3 eᵢ (as in exploratory/rom_effectivity.jl) and the 27-point grid
 #      μ + 0.3 {-1, 0, 1}³.
 #  1b  wall-clock cost: one FOM evaluation (8 frequencies, 4 loads), one ROM evaluation
 #      (F₁ only, as in L1; F₁ and η, as in L2), and the offline work (snapshot solves +
@@ -28,7 +28,7 @@ include("forward2d.jl")   # model, heaters, svals, forward_data, solve_shifted
 include("rom.jl")         # rom_snapshots, build_rom, greedy_rom, rom_data, rom_estimate
 using Plots
 
-# ---- setup, as in rom_effectivity.jl ------------------------------------------------
+# ---- setup, as in exploratory/rom_effectivity.jl ------------------------------------------------
 const FOM = (acc = 4, r = 1, method = :projection, basis = :lgl, walls = :robin)
 m = targets_model(FOM.acc, FOM.r; method = FOM.method, basis = FOM.basis, walls = FOM.walls)
 L = surface_loads(m)
@@ -46,7 +46,7 @@ const TRAIN = [(name = "cross (7 points)", θs = [[μ]; [μ .+ δ .* (1:3 .== i)
                (name = "grid (27 points)", θs = vec([μ .+ 0.3 .* [a, b, c] for a in -1:1, b in -1:1, c in -1:1]))]
 const TAUS = [0.6, 0.1]                           # greedy ROMs, for reference
 const N_TRAIN, XI_SEED = 1000, 1                  # greedy's Ξ, as in mcmc_inversion.jl
-const N_TEST, TEST_SEED = 100, 2                  # test set: prior draws, as in rom_effectivity.jl
+const N_TEST, TEST_SEED = 100, 2                  # test set: prior draws, as in exploratory/rom_effectivity.jl
 
 fom(θ) = [sol.F for sol in forward_data(L, m.W, m.op(exp.(θ) .- 1))]           # frequencies threaded
 fom_serial(θ) = [transpose(L) * solve_shifted(m.op(exp.(θ) .- 1), m.W, L, s)[1] for s in svals]

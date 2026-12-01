@@ -1,5 +1,5 @@
 using LinearAlgebra, SparseArrays, Plots
-include(joinpath(@__DIR__, "forward2d.jl"))
+include(joinpath(@__DIR__, "..", "forward2d.jl"))
 
 const SURFACE = false      # true: top-wall (Robin) heaters, false: interior heaters at y = 0.9
 

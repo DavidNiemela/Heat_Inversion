@@ -4,7 +4,7 @@
 #  samples of that chain, its own 90 % ellipse (solid, in its color), L0's 90 % ellipse (dashed
 #  orange, for reference) and the truth. Axes are shared down each column.
 #
-#  Run from this folder:   julia --project=. rom_far_plot_samples.jl
+#  Run from the repository root:   julia --project=. exploratory/rom_far_plot_samples.jl
 # =============================================================================
 
 using LinearAlgebra, Serialization, Statistics, Printf, Plots
@@ -17,7 +17,7 @@ function ellipse(ch, i, j; level = 0.9)
 end
 
 function plot_samples()
-    r = deserialize(joinpath(@__DIR__, "results", "rom_far_plot.jls"))
+    r = deserialize(joinpath(@__DIR__, "..", "results", "rom_far_plot.jls"))
     models, θ_true = r.models, r.θ_true
     lab = ["θ₁", "θ₂", "θ₃"]
     pairs = [(1, 2), (1, 3), (2, 3)]

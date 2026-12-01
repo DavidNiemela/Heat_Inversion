@@ -6,10 +6,10 @@
 #  the ROM error and η at the FOM's MAP (in σ), the L1 MAP against the FOM MAP (FOM sd), and
 #  an L1 chain against the saved FOM chain (offset of the mean, sd ratio, z of the truth, 90 % coverage).
 #
-#  Run from this folder:   julia -t auto --project=. rom_far_greedy.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_far_greedy.jl
 # =============================================================================
 ENV["ROM_FAR"] = "none"
-include("rom_far.jl")
+include(joinpath(@__DIR__, "..", "rom_far.jl"))
 
 const GREEDY_TAU = 0.6
 const GREEDY_SHIFTS = parse.(Float64, split(get(ENV, "GREEDY_SHIFTS", "0.0,0.6,1.0,1.8,2.5"), ","))

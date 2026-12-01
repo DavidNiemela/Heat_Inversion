@@ -3,7 +3,7 @@
 #  the truth, the prior mean μ, the training centre, and the posterior means of L0, L1 and
 #  L2 (calibrated γ), in the (θᵢ, θⱼ) planes, with arrows from L0's mean to those of L1 and L2.
 #  Loads results/rom_far_seeds.jls and results/mcmc_inversion.jls (no sampling).
-#  Run from this folder:   julia --project=. rom_far_directions.jl
+#  Run from the repository root:   julia --project=. exploratory/rom_far_directions.jl
 # =============================================================================
 using LinearAlgebra, Serialization, Statistics, Printf, Plots
 
@@ -15,9 +15,9 @@ function ellipse(ch, i, j; level = 0.9)
 end
 
 function directions()
-    runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(joinpath(@__DIR__, "results", "mcmc_inversion.jls"))...])
+    runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(joinpath(@__DIR__, "..", "results", "mcmc_inversion.jls"))...])
     rn = runs[argmax([r.computed for r in runs])]
-    μ, S = rn.settings.μ, deserialize(joinpath(@__DIR__, "results", "rom_far_seeds.jls"))
+    μ, S = rn.settings.μ, deserialize(joinpath(@__DIR__, "..", "results", "rom_far_seeds.jls"))
     θt, dir = S.θ_true, [1, 1, 1] / √3
     ref = rn.chain_fom[:, ceil(Int, 0.1 * size(rn.chain_fom, 2)) + 1:end]
     lab, pairs, shifts = ["θ₁", "θ₂", "θ₃"], [(1, 2), (1, 3), (2, 3)], sort(collect(keys(S.results)))

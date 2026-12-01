@@ -1,5 +1,5 @@
 # =============================================================================
-#  Experiment 2c: cost and sampling region of the γ_ℓ calibration of L2.
+#  Report Section 4.6: cost and sampling region of the γ_ℓ calibration of L2.
 #
 #  ROM: the 7-point cross ROM trained 0.6 away from the truth (rom_far.jl, shift 0.6,
 #  tol 3e-2, n ≈ 29), where L1 is clearly biased. L2: variance σ_ℓ² + γ_ℓ η_ℓ(θ)², with

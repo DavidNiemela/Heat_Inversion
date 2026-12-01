@@ -7,7 +7,7 @@
 #  The Monte Carlo error of a sample sd is sd / √(2 ESS) (Gaussian approximation),
 #  with the batch-means ESS of mcmc_inversion.jl.
 #
-#  Run from this folder:   julia --project=. compare_posterior_sd.jl
+#  Run from the repository root:   julia --project=. exploratory/compare_posterior_sd.jl
 # =============================================================================
 
 using LinearAlgebra, Serialization, Statistics, Printf
@@ -19,7 +19,7 @@ function ess_batch(x)                       # as `ess` in mcmc_inversion.jl
 end
 
 function compare_sd(; burn = 0.1)
-    file = joinpath(@__DIR__, "results", "mcmc_inversion.jls")
+    file = joinpath(@__DIR__, "..", "results", "mcmc_inversion.jls")
     runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(file)...])
     rn = runs[argmax([r.computed for r in runs])]
     cut(ch) = ch[:, ceil(Int, burn * size(ch, 2)) + 1:end]

@@ -14,11 +14,11 @@
 #  (in L0 sd), the sd ratio, the z of the truth, and the number of seeds whose 90 % interval
 #  covers the truth. FOM solves: M once for "off", M per data set for "dev".
 #
-#  Run from this folder:   julia -t auto --project=. rom_far_offline.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/rom_far_offline.jl
 #  Environment: OFFLINE_SEEDS (4), OFFLINE_N (50000), OFFLINE_SHIFTS ("0.0,0.3,0.6").
 # =============================================================================
 ENV["ROM_FAR"] = "none"
-include("rom_far.jl")
+include(joinpath(@__DIR__, "..", "rom_far.jl"))
 
 const OFFLINE_SEEDS = 1:parse(Int, get(ENV, "OFFLINE_SEEDS", "4"))
 const OFFLINE_N = parse(Int, get(ENV, "OFFLINE_N", "50000"))

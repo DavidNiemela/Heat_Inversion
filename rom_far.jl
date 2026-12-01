@@ -1,5 +1,14 @@
 # =============================================================================
-#  Stress test of the ROM posterior: train the ROM far from where the posterior lives.
+#  Shared setup of the Section 4 scripts (rom_tolerance_posterior.jl, rom_l1l2.jl,
+#  rom_calibration.jl, noise_coverage.jl, export_figdata.jl), which include this file with
+#  ENV["ROM_FAR"] = "none" so that only its functions are loaded:
+#    far_setup      the data set, the truth and the FOM posterior π₀ (MAP, Laplace, chain)
+#                   from the latest run in results/mcmc_inversion.jls; run mcmc_inversion.jl first
+#    far_rom        the 7-point cross ROM around a given centre
+#    far_map, far_rwm, far_calibrate, F_fom, Fjac_rom, ...   MAP, sampler, γ_ℓ calibration, data
+#
+#  Run as a script, it is a stress test of the ROM posterior that is not in the report: train
+#  the ROM far from where the posterior lives.
 #
 #  The data, the noise and the FOM posterior (MAP, Laplace) are those of the latest run in
 #  results/mcmc_inversion.jls. The ROM is a small fixed-points ROM (build_rom) trained on a
@@ -196,7 +205,7 @@ function far_mcmc(shifts = FAR_SHIFTS_MCMC; N = FAR_N)
         lp1(θ) = -misfit([rom_data(R, θ, s)[1] for s in svals], rn.σ .^ 2) + logprior(θ)
         ch1, acc1 = far_rwm(lp1, θ_map, 2.38^2 / 3 * Σ_lap, N, rng)
         row(shift, "L1", acc1, cut(ch1))
-        # L2 with γ = ½ and with γ_ℓ calibrated (as calibrate_gamma in mcmc_inversion0.jl) on FAR_NCAL
+        # L2 with γ = ½ and with γ_ℓ calibrated (as calibrate_gamma in exploratory/mcmc_inversion0.jl) on FAR_NCAL
         # FOM solves at points θ_map(L1) + scale · Laplace sd of L1, for each scale in FAR_CAL_SCALES
         variants = [("L2 γ=½", fill(GAMMA, length(svals)))]
         for scale in FAR_CAL_SCALES

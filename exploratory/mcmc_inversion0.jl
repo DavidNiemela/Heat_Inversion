@@ -36,14 +36,14 @@
 #    - Results apart in results/mcmc_inversion0.jls, with the calibration settings in the
 #      cache key and γ_ℓ and its check saved; the plot goes to mcmc_inversion0.png.
 #
-#  Run from this folder:   julia -t auto --project=. mcmc_inversion0.jl
+#  Run from the repository root:   julia -t auto --project=. exploratory/mcmc_inversion0.jl
 #  Needs the truth data written by fom_inversion.jl.
 # =============================================================================
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
 using Dates: now
-include("forward2d.jl")   # model, heaters, svals, forward_data
-include("rom.jl")         # build_rom, greedy_rom, rom_data, rom_estimate
+include(joinpath(@__DIR__, "..", "forward2d.jl"))   # model, heaters, svals, forward_data
+include(joinpath(@__DIR__, "..", "rom.jl"))         # build_rom, greedy_rom, rom_data, rom_estimate
 
 const MAKE_PLOTS = true   # set to false to skip loading Plots
 MAKE_PLOTS && using Plots
@@ -52,7 +52,7 @@ MAKE_PLOTS && using Plots
 const FOM = (acc = 4, r = 1, method = :projection, basis = :lgl, walls = :robin)   # the FOM of fom_inversion.jl
 m = targets_model(FOM.acc, FOM.r; method = FOM.method, basis = FOM.basis, walls = FOM.walls)
 L = surface_loads(m)                              # heater loads, N × 4 (one column per heater)
-truth_file = joinpath(@__DIR__, "results", "truth_sharp_robin_top.jls")
+truth_file = joinpath(@__DIR__, "..", "results", "truth_sharp_robin_top.jls")
 isfile(truth_file) || error("run fom_inversion.jl first, it writes the truth data to $truth_file")
 truth = deserialize(truth_file)
 get(truth.settings, :a_heater, nothing) == a_heater ||
@@ -460,7 +460,7 @@ end
 # already in the file is reloaded instead of recomputed; `--recompute` (in the REPL:
 # push!(ARGS, "--recompute")) redoes it and replaces the saved one. The settings are what
 # a run depends on, except the code: after changing the code, recompute.
-const RESULTS_FILE = joinpath(@__DIR__, "results", "mcmc_inversion0.jls")
+const RESULTS_FILE = joinpath(@__DIR__, "..", "results", "mcmc_inversion0.jls")
 settings = (; FOM, ε, SEED, μ, σ_prior, N_ROM, N_FOM, d_true, rom_settings, GAMMA,
             GAMMA_MODE, N_CAL, CAL_SEED, CAL_REGION, CAL_SCALE)
 runs = isfile(RESULTS_FILE) ? Any[deserialize(RESULTS_FILE)...] : []   # Any: runs of different layouts
