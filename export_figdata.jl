@@ -104,4 +104,10 @@ for fam in (:region, :msweep, :lselect, :enrich, :enrich2)
 end
 b = C.rows[findfirst(r -> r.fam == :base, C.rows)]
 write_table("cal_base.dat", ["solves", "dS", "zmax"], [(10, b.dΣ, b.zmax), (5000, b.dΣ, b.zmax)])
+# the line of fig_cal_dS: mean offset over the three subsets per M, and the full M = 100 set (k = 3)
+ms = filter(r -> r.fam == :msweep, C.rows)
+k3 = C.rows[findfirst(r -> r.fam == :region && startswith(r.label, "L2, k = 3"), C.rows)]
+write_table("cal_msweep_mean.dat", ["M", "dS"],
+            [[(s ÷ 8, mean(r.dΣ for r in ms if r.solves == s)) for s in sort(unique(r.solves for r in ms))];
+             [(k3.solves ÷ 8, k3.dΣ)]])
 println("done")
