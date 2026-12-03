@@ -9,7 +9,7 @@
 #                                 through the bottom wall (ω = 1 and ω = 51.8), and the data
 #                                 difference ‖F - F_ref‖₂ / σ_ℓ against ω
 #
-#  Run from this folder:   julia -t auto --project=.. plot_open_boundary.jl
+#  Run from this folder:   julia -t auto --project=../.. plot_open_boundary.jl
 # =============================================================================
 
 include("open_boundary.jl")    # the models (the study runs only when open_boundary.jl is the script)

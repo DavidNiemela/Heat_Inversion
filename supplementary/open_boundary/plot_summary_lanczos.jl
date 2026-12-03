@@ -11,7 +11,7 @@
 #  Away from μ the Lanczos basis is no longer a Krylov space of Ã(c), as for any ROM used over
 #  the parameter range; lanczos_test.jl shows the setting of the theory, θ = μ.
 #
-#  Run from this folder:   julia -t auto --project=.. plot_summary_lanczos.jl
+#  Run from this folder:   julia -t auto --project=../.. plot_summary_lanczos.jl
 #  The curves are cached in results/summary_lanczos_data.jls; OB_RECOMPUTE=1 recomputes them.
 # =============================================================================
 

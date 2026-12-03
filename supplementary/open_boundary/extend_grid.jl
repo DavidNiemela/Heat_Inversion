@@ -8,7 +8,7 @@
 #  (tol 1e-3, as in plot_summary.jl), and on SW_NTEST prior draws (seed 2, the first test points
 #  of open_boundary.jl) the true error ‖F - F₁‖₂ and η per lock-in frequency s = iω, in σ_ℓ.
 #
-#  Run from this folder:   julia -t auto --project=.. extend_grid.jl
+#  Run from this folder:   julia -t auto --project=../.. extend_grid.jl
 #  Env: EG_KS (default "6,12,24"), EG_NTEST (default 30).
 #  Output: results/extend_grid.jls and extend_grid.png in this folder.
 # =============================================================================

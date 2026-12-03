@@ -18,6 +18,9 @@
 #                ROM rebuilt from cross + those points (same compression), then L1
 #  Figure rom_calibration.png: offset of the mean (Mahalanobis, L0 covariance) and the largest
 #  |z| of the truth against the FOM solves spent.
+#  In report Section 4.6: the row "L2, k = 3, M = 100" (column Laplace: against the FOM MAP and
+#  Laplace covariance, as Table 4) is the data-dependent calibration, ‖Δ‖_Σ₀ ≈ 5.0; the enrich rows
+#  with M = 5 are the baseline (tol 3e-2 and 1e-3).
 #
 #  Run from this folder:   julia -t auto --project=. rom_calibration.jl
 #  Env: CAL_N (chain length, default 40000).
@@ -53,6 +56,7 @@ function cal_study()
     end
     cut(ch) = ch[:, ceil(Int, 0.1 * size(ch, 2)) + 1:end]
     ref = cut(rn.chain_fom); mref, sref, Cref = vec(mean(ref, dims = 2)), vec(std(ref, dims = 2)), cov(ref')
+    θ0, Σ0 = rn.θ_map_fom, rn.Σ_laplace_fom      # the FOM Laplace approximation (the reference of report Table 4)
     fmt(v, f) = join([Printf.format(Printf.Format(f), x) for x in v], " ")
 
     θ_map, ok, J = far_map(S, θ -> Fjac_rom(R, θ))
@@ -125,8 +129,10 @@ function cal_study()
     end
 
     rows = []
-    @printf("\n%-62s %-7s %-20s %-6s %-16s %-16s %-6s %s\n", "variant", "solves", "offset / L0 sd", "|Δ|_Σ", "sd / L0 sd",
-            "z of truth", "covers", "γ_ℓ (ℓ = 1…8)")
+    # |Δ|_Σ: offset of the mean from the FOM chain's mean in its covariance; Laplace: from the FOM MAP
+    # in the FOM Laplace covariance (the reference of report Section 4.6, Table 4)
+    @printf("\n%-62s %-7s %-20s %-6s %-7s %-16s %-16s %-6s %s\n", "variant", "solves", "offset / L0 sd", "|Δ|_Σ", "Laplace",
+            "sd / L0 sd", "z of truth", "covers", "γ_ℓ (ℓ = 1…8)")
     for (v, ch) in zip(V, chains)
         if ch === nothing
             @printf("%-62s Gauss–Newton did not converge\n", v.label); continue
@@ -135,9 +141,10 @@ function cal_study()
         z = (S.θ_true .- mc) ./ sc
         cover = [(quantile(ch[i, :], 0.05) ≤ S.θ_true[i] ≤ quantile(ch[i, :], 0.95)) ? "y" : "n" for i in 1:3]
         dΣ = sqrt(Δ' * (Cref \ Δ))
-        @printf("%-62s %-7d %-20s %-6.2f %-16s %-16s %-6s %s\n", v.label, v.solves, fmt(Δ ./ sref, "%+.2f"), dΣ,
+        Δ0 = mc - θ0; dΣ0 = sqrt(Δ0' * (Σ0 \ Δ0))
+        @printf("%-62s %-7d %-20s %-6.2f %-7.2f %-16s %-16s %-6s %s\n", v.label, v.solves, fmt(Δ ./ sref, "%+.2f"), dΣ, dΣ0,
                 fmt(sc ./ sref, "%.2f"), fmt(z, "%+.1f"), join(cover), v.γ === nothing ? "" : fmt(v.γ, "%.0e"))
-        push!(rows, (; v.fam, v.label, v.solves, dΣ, zmax = maximum(abs, z), sdr = sc ./ sref, γ = v.γ, mean = mc, sd = sc))
+        push!(rows, (; v.fam, v.label, v.solves, dΣ, dΣ0, zmax = maximum(abs, z), sdr = sc ./ sref, γ = v.γ, mean = mc, sd = sc))
     end
     serialize(joinpath(@__DIR__, "results", "rom_calibration.jls"), (; shift = CAL_SHIFT, N = CAL_N, rows, θ_map, η_map))
 

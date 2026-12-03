@@ -7,14 +7,14 @@
 #  rom_error_map.jl, whose FOM caches results/rom_error_map[_open].jls are reused or written).
 #  Errors ‖F - F₁‖₂ and η in units of σ(ω) = ε max|F(iω; c_true)|.
 #
-#  Run from this folder:   julia -t auto --project=. analysis_maps.jl OUTDIR
+#  Run from the repository root:   julia -t auto --project=. analysis/analysis_maps.jl OUTDIR
 #  Writes to OUTDIR: an_theta_<dom>_<i>.dat (x = θᵢ; e<key>, h<key>: the largest error and η over
 #  the 8 data frequencies) and an_map_<dom>_<key>_<i>.dat (lw = log10 ω, th = θᵢ, z = log10 error,
 #  one scanline per θᵢ for pgfplots).
 # =============================================================================
 
 using LinearAlgebra, Printf, Serialization, Statistics
-include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 
 const OUT = ARGS[1]
 const ε = 1e-3
@@ -46,7 +46,7 @@ for dom in (:closed, :open)
         end
         return out
     end
-    file = joinpath(@__DIR__, "results", "rom_error_map$(TAG).jls")
+    file = joinpath(@__DIR__, "..", "results", "rom_error_map$(TAG).jls")
     settings = (; MODEL, KOPEN = 24, ωs, DTH = collect(DTH), N = size(L, 1))
     saved = isfile(file) ? deserialize(file) : nothing
     if saved !== nothing && saved.settings == settings

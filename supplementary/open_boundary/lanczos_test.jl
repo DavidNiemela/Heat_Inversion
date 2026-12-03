@@ -19,7 +19,7 @@
 #  10³ at ω = 1, the basis type explains the looseness. If the Lanczos basis is as loose, look
 #  at the estimator itself (complex s, the Radau node a = 0).
 #
-#  Run from this folder:   julia -t auto --project=.. lanczos_test.jl
+#  Run from this folder:   julia -t auto --project=../.. lanczos_test.jl
 #  Env: LZ_MODELS (default "bounded,open": the bounded FD model and the open k = 6 model).
 #  Output: results/lanczos_test.jls and lanczos_test.png in this folder.
 # =============================================================================
@@ -138,4 +138,4 @@ end
 savefig(plot(panels..., layout = (length(LZ_MODELS), 3), size = (1650, 480 * length(LZ_MODELS)), left_margin = 8Plots.mm,
              bottom_margin = 8Plots.mm, plot_title = "Gauss–Radau estimate at θ₀ = μ: polynomial (Lanczos) basis against snapshot bases",
              plot_titlefontsize = 11), joinpath(@__DIR__, "lanczos_test.png"))
-println("\nsaved open_boundary/results/lanczos_test.jls and open_boundary/lanczos_test.png")
+println("\nsaved supplementary/open_boundary/results/lanczos_test.jls and supplementary/open_boundary/lanczos_test.png")

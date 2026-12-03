@@ -9,7 +9,7 @@
 #  results/rom_error_pair[_open].jls (θ_true, 57 test frequencies) and rom_error_map[_open].jls
 #  (slices, 41 test frequencies). Run analysis_data.jl, analysis_maps.jl and analysis_pairs.jl first.
 #
-#  Run from this folder:   julia -t auto --project=. analysis_greedy.jl OUTDIR
+#  Run from the repository root:   julia -t auto --project=. analysis/analysis_greedy.jl OUTDIR
 #  Writes to OUTDIR, with the ROM keys g6 (τ = 0.6) and g1 (τ = 0.1): an_err_greedy_<dom>.dat,
 #  an_theta_greedy_<dom>_<i>.dat, an_map_<dom>_<key>_<i>.dat, an_pair_<dom>_<key>.dat,
 #  an_avg_greedy_<dom>.dat, an_post_greedy_<dom>_<i>.dat (on the x grid of an_post_<dom>_<i>.dat)
@@ -17,7 +17,7 @@
 # =============================================================================
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
-include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 BLAS.set_num_threads(1)
 
 const OUT = ARGS[1]
@@ -59,7 +59,7 @@ kde(x, g) = (h = 1.06 * std(x) * length(x)^(-1 / 5); [mean(exp.(-((x .- t) ./ h)
 readcol(file, col) = (lines = readlines(file); h = split(lines[1]); c = findfirst(==(col), h);
                       [parse(Float64, split(l)[c]) for l in lines[2:end] if !isempty(strip(l))])
 
-D = deserialize(joinpath(@__DIR__, "results", "analysis_data.jls"))
+D = deserialize(joinpath(@__DIR__, "..", "results", "analysis_data.jls"))
 for (s, dom) in enumerate((:closed, :open))
     if dom == :closed
         m = targets_model(4, 1; method = :projection, basis = :lgl, walls = :robin); L = surface_loads(m); tag = ""
@@ -77,7 +77,7 @@ for (s, dom) in enumerate((:closed, :open))
     end
     name = String(dom)
     # 1. against ω at θ_true, 4. per pair, 5. average (57 test frequencies)
-    pf = deserialize(joinpath(@__DIR__, "results", "rom_error_pair$(tag).jls"))
+    pf = deserialize(joinpath(@__DIR__, "..", "results", "rom_error_pair$(tag).jls"))
     ωs, Ft = pf.settings.ωs, pf.F[1]
     σω = [ε * maximum(abs, F) for F in Ft]
     E1 = map(roms) do r
@@ -106,7 +106,7 @@ for (s, dom) in enumerate((:closed, :open))
         end
     end
     # 2. against θᵢ and 3. maps (slices, 41 test frequencies)
-    mf = deserialize(joinpath(@__DIR__, "results", "rom_error_map$(tag).jls"))
+    mf = deserialize(joinpath(@__DIR__, "..", "results", "rom_error_map$(tag).jls"))
     ωm, DTH, Fs, Fts = mf.settings.ωs, mf.settings.DTH, mf.F, mf.Ftrue
     σm = [ε * maximum(abs, F) for F in Fts]
     im8 = idx_of(ωm)

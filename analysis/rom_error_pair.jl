@@ -14,11 +14,11 @@
 #  mcmc_inversion.jl at the data frequencies).
 #
 #  Models (env PAIR_MODEL): report (default) the report's closed box, SBP/LGL with Robin walls;
-#  open: the open-domain model of open_boundary/open_boundary.jl (SBP FD, PAIR_K geometric steps
+#  open: the open-domain model of supplementary/open_boundary/open_boundary.jl (SBP FD, PAIR_K geometric steps
 #  beyond the left, right and bottom walls, u = 0 at their far ends; default 24 as in
-#  open_boundary/omega_sweep.jl).
+#  supplementary/open_boundary/omega_sweep.jl).
 #
-#  Run from this folder:   julia -t auto --project=. rom_error_pair.jl [--recompute]
+#  Run from the repository root:   julia -t auto --project=. analysis/rom_error_pair.jl [--recompute]
 #  The FOM data are kept in results/rom_error_pair[_open].jls and reused when the settings match.
 #  Env: PAIR_MODEL (report or open), PAIR_K (open model: steps, default 24), PAIR_NTEST (prior
 #  draws, default 20), PAIR_NOMEGA (test frequencies, default 49).
@@ -31,10 +31,10 @@ using LinearAlgebra, Printf, Random, Serialization, Statistics
 const MODEL = Symbol(get(ENV, "PAIR_MODEL", "report"))   # :report (the box of the report) or :open
 MODEL in (:report, :open) || error("PAIR_MODEL must be report or open")
 if MODEL == :open
-    include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+    include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 else
-    include("forward2d.jl")
-    include("rom.jl")
+    include(joinpath(@__DIR__, "..", "forward2d.jl"))
+    include(joinpath(@__DIR__, "..", "rom.jl"))
 end
 using Plots
 
@@ -74,7 +74,7 @@ rng = Xoshiro(2)
 θs = [[θ_true, μ]; [μ .+ σ_prior .* randn(rng, 3) for _ in 1:NTEST]]
 
 # FOM data F(iω; θ) (all 4 × 4 entries) at every test point and frequency, threaded over ω
-file = joinpath(@__DIR__, "results", "rom_error_pair$(TAG).jls")
+file = joinpath(@__DIR__, "..", "results", "rom_error_pair$(TAG).jls")
 settings = (; FOM, a_heater, ωs, θs)
 saved = isfile(file) && !("--recompute" in ARGS) ? deserialize(file) : nothing
 if saved !== nothing && saved.settings == settings

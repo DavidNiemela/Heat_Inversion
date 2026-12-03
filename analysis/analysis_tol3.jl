@@ -7,14 +7,14 @@
 #  results/rom_error_map[_open].jls (slices, 41 test frequencies); run analysis_maps.jl and
 #  analysis_pairs.jl first.
 #
-#  Run from this folder:   julia -t auto --project=. analysis_tol3.jl OUTDIR
+#  Run from the repository root:   julia -t auto --project=. analysis/analysis_tol3.jl OUTDIR
 #  Writes to OUTDIR, with the ROM keys c3 (close) and f3 (far): an_err_tol3_<dom>.dat,
 #  an_theta_tol3_<dom>_<i>.dat, an_map_<dom>_<key>_<i>.dat, an_pair_<dom>_<key>.dat and
 #  an_avg_tol3_<dom>.dat.
 # =============================================================================
 
 using LinearAlgebra, Printf, Serialization, Statistics
-include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 
 const OUT = ARGS[1]
 const ε = 1e-3
@@ -38,7 +38,7 @@ for dom in DOMS
     name = String(dom)
     roms = [(; r..., R = build_rom(m, L, cross(r.centre); tol = TOL)) for r in ROMS]
     # against ω at θ_true, per pair, average
-    pf = deserialize(joinpath(@__DIR__, "results", "rom_error_pair$(tag).jls"))
+    pf = deserialize(joinpath(@__DIR__, "..", "results", "rom_error_pair$(tag).jls"))
     ωs, Ft = pf.settings.ωs, pf.F[1]
     σω = [ε * maximum(abs, F) for F in Ft]
     E = map(roms) do r
@@ -67,7 +67,7 @@ for dom in DOMS
         end
     end
     # against θᵢ and maps
-    mf = deserialize(joinpath(@__DIR__, "results", "rom_error_map$(tag).jls"))
+    mf = deserialize(joinpath(@__DIR__, "..", "results", "rom_error_map$(tag).jls"))
     ωm, DTH, Fs, Fts = mf.settings.ωs, mf.settings.DTH, mf.F, mf.Ftrue
     σm = [ε * maximum(abs, F) for F in Fts]
     im8 = idx_of(ωm)

@@ -1,7 +1,6 @@
 # =============================================================================
 #  Data for analysis.tex, part 6: L2 posteriors with a calibrated estimate for the coarsely
-#  compressed cross ROMs (tol 3e-2, close and far), on the closed and open domains
-#  (exploratory/l2_calib.jl in the form of the analysis note).
+#  compressed cross ROMs (tol 3e-2, close and far), on the closed and open domains.
 #
 #    L2:  |d - F₁|² / v_ℓ + log(π v_ℓ),   v_ℓ(θ) = σ_ℓ² + γ_ℓ η_ℓ(θ)²
 #
@@ -11,14 +10,14 @@
 #  Chains: L1, L2 Et, Ep for each ROM; random-walk Metropolis, two adaptive pilots of 4000 steps,
 #  then 20000 steps (10 % burn-in). Data and FOM posterior: results/analysis_data.jls.
 #
-#  Run from this folder:   julia -t auto --project=. analysis_l2.jl OUTDIR
+#  Run from the repository root:   julia -t auto --project=. analysis/analysis_l2.jl OUTDIR
 #  Writes to OUTDIR: an_l2post_<dom>_<i>.dat (x, L0, and <c><key> for c = c (close), f (far) and
 #  key = L1, Et, Ep; kernel density estimates), an_l2tab_<dom>.tex (table rows) and
 #  an_l2gam_<dom>.tex (rows of √γ_ℓ). Chains in results/analysis_l2.jls.
 # =============================================================================
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
-include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 BLAS.set_num_threads(1)
 
 const OUT = ARGS[1]
@@ -53,7 +52,7 @@ function sample(lp, θ0, Σ, rng)
     return ch[:, 2001:end], acc
 end
 
-alld = deserialize(joinpath(@__DIR__, "results", "analysis_data.jls"))
+alld = deserialize(joinpath(@__DIR__, "..", "results", "analysis_data.jls"))
 saved = Dict()
 for (di, dom) in enumerate((:closed, :open))
     if dom == :closed
@@ -94,7 +93,7 @@ for (di, dom) in enumerate((:closed, :open))
         out[q] = (; c, k, ch, acc, n = size(R.U, 2))
     end
     saved[dom] = (; out, γ, θ_map, Σ)
-    serialize(joinpath(@__DIR__, "results", "analysis_l2.jls"), saved)
+    serialize(joinpath(@__DIR__, "..", "results", "analysis_l2.jls"), saved)
 
     # densities
     for i in 1:3
@@ -135,5 +134,5 @@ for (di, dom) in enumerate((:closed, :open))
         end
     end
 end
-serialize(joinpath(@__DIR__, "results", "analysis_l2.jls"), saved)
+serialize(joinpath(@__DIR__, "..", "results", "analysis_l2.jls"), saved)
 println("wrote the L2 data to ", OUT)

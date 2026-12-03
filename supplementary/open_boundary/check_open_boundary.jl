@@ -14,7 +14,7 @@
 #    5. the effectivity η/‖F - F₁‖₂ of three cross ROMs at the five θ, for k = 6 and for the
 #       reference: whether the conclusions of open_boundary.jl depend on the extension.
 #
-#  Run from this folder:   julia -t auto --project=.. check_open_boundary.jl
+#  Run from this folder:   julia -t auto --project=../.. check_open_boundary.jl
 # =============================================================================
 
 include("open_boundary.jl")    # the models (the study runs only when open_boundary.jl is the script)

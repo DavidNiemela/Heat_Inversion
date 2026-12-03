@@ -1,7 +1,7 @@
 # =============================================================================
 #  Data for the Overleaf note analysis.tex: ROM error, its estimate and the ROM posterior for
 #  ROMs trained close to and far from the truth, compressed and uncompressed, on the closed
-#  box of the report and on the open domain of open_boundary/open_boundary.jl.
+#  box of the report and on the open domain of supplementary/open_boundary/open_boundary.jl.
 #
 #  Domains:  closed  targets_model(4, 1; :projection, :lgl, :robin), N = 6561 (the report's)
 #            open    fd_model(open = true, k = 24): SBP FD (h = 1/80) with 24 geometric steps
@@ -17,13 +17,13 @@
 #            Gaussian noise); L0 = the FOM Laplace approximation (Gauss–Newton MAP), L1 = random-walk
 #            Metropolis with the ROM data F₁ (N_MCMC steps, 10 % burn-in), one chain per ROM, all in parallel
 #
-#  Run from this folder:   julia -t auto --project=. analysis_data.jl OUTDIR [--recompute]
+#  Run from the repository root:   julia -t auto --project=. analysis/analysis_data.jl OUTDIR [--recompute]
 #  (OUTDIR: the Overleaf figures/data folder). Results cached in results/analysis_data.jls.
 #  Writes an_err_<dom>.dat, an_post_<dom>_<i>.dat (i = 1, 2, 3) and an_tab_<dom>.tex to OUTDIR.
 # =============================================================================
 
 using LinearAlgebra, Printf, Random, Serialization, Statistics
-include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 BLAS.set_num_threads(1)
 
 const OUT = ARGS[1]
@@ -37,7 +37,7 @@ const ROMS = [(key = "cc", centre = :close, tol = 1e-3), (key = "cu", centre = :
 # the test frequencies of rom_error_pair.jl, so that its cached FOM data at θ_true are reused
 ωs = sort(unique([exp10.(range(log10(0.3), log10(3000), length = 49)); imag.(svals)]))
 function cached_Ftrue(tag)
-    f = joinpath(@__DIR__, "results", "rom_error_pair$(tag).jls")
+    f = joinpath(@__DIR__, "..", "results", "rom_error_pair$(tag).jls")
     isfile(f) || return nothing
     s = deserialize(f)
     (s.settings.ωs == ωs && s.settings.θs[1] ≈ θ_true) || return nothing
@@ -101,7 +101,7 @@ end
 function setup(dom)
     if dom == :closed
         m = targets_model(4, 1; method = :projection, basis = :lgl, walls = :robin); L = surface_loads(m)
-        runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(joinpath(@__DIR__, "results", "mcmc_inversion.jls"))...])
+        runs = filter(r -> hasproperty(r, :chain_rom2), Any[deserialize(joinpath(@__DIR__, "..", "results", "mcmc_inversion.jls"))...])
         rn = runs[argmax([r.computed for r in runs])]
         P = (; d = rn.d, σ = rn.σ, μ = rn.settings.μ, σ_prior = rn.settings.σ_prior)
         chain_fom = rn.chain_fom
@@ -141,7 +141,7 @@ function setup(dom)
     return (; dom, N = size(L, 1), P, θ_map, Σ_map, chain_fom, σω, roms)
 end
 
-file = joinpath(@__DIR__, "results", "analysis_data.jls")
+file = joinpath(@__DIR__, "..", "results", "analysis_data.jls")
 if isfile(file) && !("--recompute" in ARGS)
     D = deserialize(file)
     println("loaded results/analysis_data.jls")
@@ -153,7 +153,7 @@ else
     chains = Vector{Any}(undef, length(jobs))
     # the closed-box far uncompressed L1 chain exists (exploratory/rom_far_plot.jl, FAR_PLOT_TOL=0:
     # same data, prior and ROM, 40000 steps)
-    fu_file = joinpath(@__DIR__, "results", "rom_far_plot_tol0.jls")
+    fu_file = joinpath(@__DIR__, "..", "results", "rom_far_plot_tol0.jls")
     reuse = isfile(fu_file) ? deserialize(fu_file) : nothing
     t1 = time()
     @sync for (q, (s, r)) in enumerate(jobs)

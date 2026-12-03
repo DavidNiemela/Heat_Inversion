@@ -12,7 +12,7 @@
 #  ends). ROMs: the cross ROM around μ (snapshots at the 8 data frequencies), tol SW_TOLS.
 #  Points: θ = μ (a training point) and SW_NTEST prior draws (seed 2, as in open_boundary.jl).
 #
-#  Run from this folder:   julia -t 4 --project=.. omega_sweep.jl [--recompute]
+#  Run from this folder:   julia -t 4 --project=../.. omega_sweep.jl [--recompute]
 #  Env: SW_MODEL (open or bounded, default open; bounded: the closed box with Robin walls on all
 #  sides, outputs with the suffix _bounded), SW_K (default 24), SW_NTEST (default 10),
 #  SW_NOMEGA (default 49).

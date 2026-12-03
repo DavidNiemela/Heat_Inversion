@@ -14,9 +14,9 @@
 #  Shown: the true data error ‖F - F₁‖₂ and the estimate η (Gauss–Radau, ROM only), both of
 #  the whole 4 × 4 block, in units of the noise level σ(ω) = ε max|F(iω; c_true)|, ε = 1e-3.
 #
-#  Run from this folder:   julia -t auto --project=. rom_error_map.jl [--recompute]
+#  Run from the repository root:   julia -t auto --project=. analysis/rom_error_map.jl [--recompute]
 #  Env: MAP_MODEL (report: the report's closed box, default; open: the open-domain model of
-#  open_boundary/open_boundary.jl with MAP_K = 24 geometric steps), MAP_TOL (default 1e-3).
+#  supplementary/open_boundary/open_boundary.jl with MAP_K = 24 geometric steps), MAP_TOL (default 1e-3).
 #  Output: rom_error_map[_open]_tol<tol>.png (error) and rom_estimate_map[_open]_tol<tol>.png
 #  (η); the FOM data in results/rom_error_map[_open].jls.
 # =============================================================================
@@ -26,10 +26,10 @@ using LinearAlgebra, Printf, Serialization, Statistics
 const MODEL = Symbol(get(ENV, "MAP_MODEL", "report"))
 MODEL in (:report, :open) || error("MAP_MODEL must be report or open")
 if MODEL == :open
-    include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+    include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 else
-    include("forward2d.jl")
-    include("rom.jl")
+    include(joinpath(@__DIR__, "..", "forward2d.jl"))
+    include(joinpath(@__DIR__, "..", "rom.jl"))
 end
 using Plots
 
@@ -64,7 +64,7 @@ function fom_F(θ)
     end
     return out
 end
-file = joinpath(@__DIR__, "results", "rom_error_map$(TAG).jls")
+file = joinpath(@__DIR__, "..", "results", "rom_error_map$(TAG).jls")
 settings = (; MODEL, KOPEN, ωs, DTH = collect(DTH), N = size(L, 1))
 saved = isfile(file) && !("--recompute" in ARGS) ? deserialize(file) : nothing
 if saved !== nothing && saved.settings == settings

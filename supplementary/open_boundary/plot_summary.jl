@@ -7,7 +7,7 @@
 #    (c) the effectivity η / ‖F - F₁‖₂ of the cross ROM (tol 1e-3, around μ) on the three domains:
 #        median over 100 prior draws (seed 2) with the interquartile range
 #
-#  Run from this folder:   julia -t auto --project=.. plot_summary.jl
+#  Run from this folder:   julia -t auto --project=../.. plot_summary.jl
 #  The computed curves are cached in results/summary_data.jls (about 8 min to compute, mostly
 #  the reference grid); OB_RECOMPUTE=1 recomputes them.
 # =============================================================================

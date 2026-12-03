@@ -10,7 +10,7 @@
 #  Model: the open model of open_boundary.jl with TS_K geometric steps (FD, u = 0 at the far
 #  ends). ROMs: the cross ROM around μ (snapshots at the 8 data frequencies), tol 1e-3 and 0.
 #
-#  Run from this folder:   julia -t 4 --project=.. theta_sweep.jl [--recompute]
+#  Run from this folder:   julia -t 4 --project=../.. theta_sweep.jl [--recompute]
 #  Env: TS_MODEL (open or bounded, default open; bounded: the closed box with Robin walls on all
 #  sides, outputs with the suffix _bounded), TS_K (default 24), TS_DIR (1, 2 or 3, default 1), TS_FREQS (indices into svals,
 #  default "1,4,8": ω = 1, 19.3, 1000), TS_NT (points on the line, default 81).

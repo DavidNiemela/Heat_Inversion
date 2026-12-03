@@ -33,7 +33,7 @@
 #  unchanged); on 100 prior draws (seed 2) the true error ‖F - F₁‖₂ and η per frequency, and
 #  the effectivity η / ‖F - F₁‖₂ (1 = exact, > 1 = overestimate).
 #
-#  Run from this folder:   julia -t auto --project=.. open_boundary.jl
+#  Run from this folder:   julia -t auto --project=../.. open_boundary.jl
 #  Env: OB_SCHEME (fd or fv, default fd), OB_K (geometric steps, default 6), OB_ACC (order of the
 #       interior FD operators, default 4), OB_R (intervals per 0.05, default 4: h = 1/80).
 #  Output in this folder: results/open_boundary.jls and open_boundary.png (fd), or
@@ -41,8 +41,8 @@
 # =============================================================================
 
 using LinearAlgebra, SparseArrays, Random, Statistics, Serialization, Printf
-include(joinpath(@__DIR__, "..", "forward2d.jl"))   # sbp_block, layout, targets_model, surface_loads, forward_data, svals, ...
-include(joinpath(@__DIR__, "..", "rom.jl"))         # rom_snapshots, build_rom, greedy_rom, rom_estimate
+include(joinpath(@__DIR__, "..", "..", "forward2d.jl"))   # sbp_block, layout, targets_model, surface_loads, forward_data, svals, ...
+include(joinpath(@__DIR__, "..", "..", "rom.jl"))         # rom_snapshots, build_rom, greedy_rom, rom_estimate
 using Plots
 BLAS.set_num_threads(1)     # small ROM matrices; the test points run on the Julia threads
 
@@ -283,5 +283,5 @@ end
 savefig(plot(panels..., layout = (1, 2), size = (1200, 460), left_margin = 5Plots.mm, bottom_margin = 5Plots.mm,
              plot_title = "Effectivity of the Gauss–Radau estimate, bounded against open walls ($scheme_name; median over 100 prior draws)",
              plot_titlefontsize = 11), joinpath(@__DIR__, "open_boundary$(suffix).png"))
-println("\nsaved open_boundary/results/open_boundary$(suffix).jls and open_boundary/open_boundary$(suffix).png")
+println("\nsaved supplementary/open_boundary/results/open_boundary$(suffix).jls and supplementary/open_boundary/open_boundary$(suffix).png")
 end

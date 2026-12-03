@@ -20,6 +20,10 @@
 #  error and η), and the MAP of the ROM against that of the FOM, in FOM posterior sd.
 #
 #  Run from this folder:   julia -t auto --project=. rom_far.jl
+#  Env: FAR_TOL (the ROM truncation, default 3e-2; also the default of the scripts that include
+#  this file), ROM_FAR (sweep, mcmc or all). The control of report Section 4.6 (the far ROM at
+#  shift 0.6 for tol 3e-2, 1e-2, 1e-3, 1e-4) is the shift 0.6 row of
+#      for tol in 3e-2 1e-2 1e-3 1e-4; do FAR_TOL=$tol ROM_FAR=sweep julia -t auto --project=. rom_far.jl; done
 #  far_setup(seed) also gives other noise draws of the same noise model (used by rom_l1l2.jl with
 #  env NOISE_SEEDS); this script itself uses the data set of mcmc_inversion.jl (seed 512).
 # =============================================================================
@@ -28,7 +32,7 @@ using LinearAlgebra, Printf, Random, Serialization, Statistics
 include("forward2d.jl")   # model, heaters, svals, forward_data
 include("rom.jl")         # build_rom, rom_data, rom_estimate
 
-const FAR_TOL    = 3e-2                         # ROM truncation (n ≈ 30); 0 keeps every snapshot
+const FAR_TOL    = parse(Float64, get(ENV, "FAR_TOL", "3e-2"))   # ROM truncation (n ≈ 30); 0 keeps every snapshot
 const FAR_SHIFTS = [0.0, 0.3, 0.6, 1.0, 1.5, 2.0, 3.0]
 const FAR_DIR    = [1.0, 1.0, 1.0] / √3          # direction of the displacement in θ
 const FAR_ENTRIES = [(j, l) for l in 1:4 for j in 1:l]   # upper triangle j ≤ l (F is symmetric)

@@ -9,13 +9,13 @@
 #  FOM data at θ_true from the caches of rom_error_pair.jl (results/rom_error_pair[_open].jls,
 #  57 test frequencies; computed here if missing).
 #
-#  Run from this folder:   julia -t auto --project=. analysis_pairs.jl OUTDIR
+#  Run from the repository root:   julia -t auto --project=. analysis/analysis_pairs.jl OUTDIR
 #  Writes to OUTDIR: an_pair_<dom>_<key>.dat (w; e<i><j>, h<i><j> for i ≤ j) and
 #  an_avg_<dom>.dat (w; e<key>, h<key>: the means over the 16 pairs).
 # =============================================================================
 
 using LinearAlgebra, Printf, Serialization, Statistics
-include(joinpath("open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
+include(joinpath(@__DIR__, "..", "supplementary", "open_boundary", "open_boundary.jl"))   # fd_model; includes forward2d.jl and rom.jl
 
 const OUT = ARGS[1]
 const ε = 1e-3
@@ -35,7 +35,7 @@ for dom in (:closed, :open)
     else
         m = fd_model(open = true, k = 24); L = m.L; tag = "_open"
     end
-    f = joinpath(@__DIR__, "results", "rom_error_pair$(tag).jls")
+    f = joinpath(@__DIR__, "..", "results", "rom_error_pair$(tag).jls")
     s = isfile(f) ? deserialize(f) : nothing
     if s !== nothing && s.settings.ωs == ωs && s.settings.θs[1] ≈ θ_true
         Ft = s.F[1]
